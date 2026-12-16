@@ -1,0 +1,218 @@
+/* ============================================================
+   FinSight — design system
+
+   HOW THEMING WORKS
+   - Backgrounds and text colors for light/dark come from
+     .streamlit/config.toml (Streamlit applies the right palette,
+     including the sidebar palette).
+   - This file never hard-codes a main-area color. Muted text is
+     derived from `currentColor`, the active theme's text color,
+     so it adapts to light and dark automatically.
+   - Add rules here only for things the config cannot express.
+   ============================================================ */
+
+:root {
+    --fs-accent: #4a8be0;                                          /* readable on light and dark */
+    --fs-muted: color-mix(in srgb, currentColor 66%, transparent); /* secondary text */
+    --fs-line: color-mix(in srgb, currentColor 14%, transparent);  /* borders */
+}
+
+/* ---------- Main area ---------- */
+
+.block-container {
+    max-width: 1480px;
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+}
+
+h1, h2, h3, h4 {
+    letter-spacing: -0.035em;
+}
+
+h1 {
+    font-size: clamp(1.8rem, 2.6vw, 2.35rem) !important;
+    font-weight: 750 !important;
+    line-height: 1.15 !important;
+}
+
+.fs-page-topline {
+    color: var(--fs-accent);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    margin-bottom: 7px;
+}
+
+.fs-page-subtitle {
+    color: var(--fs-muted);
+    font-size: 0.91rem;
+    margin-top: -0.55rem;
+    margin-bottom: 1.25rem;
+}
+
+[data-testid="stCaptionContainer"] p {
+    color: var(--fs-muted);
+    font-size: 11px;
+}
+
+
+/* ---------- Sidebar (colors come from the theme: white in light, navy in dark) ---------- */
+
+[data-testid="stSidebar"] {
+    border-right: 1px solid var(--fs-line);
+}
+
+/* Logo: the colored layer is an image; the lettering layer is a mask filled
+   with the current text color, so it is dark on light and light on dark. */
+.fs-logo {
+    position: relative;
+    width: 200px;
+    aspect-ratio: 640 / 213;
+    margin: 2px 0 4px 2px;
+}
+
+.fs-logo img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.fs-logo-ink {
+    position: absolute;
+    inset: 0;
+    background: currentColor;
+    -webkit-mask-image: var(--fs-ink-mask);
+    mask-image: var(--fs-ink-mask);
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+}
+
+/* Brand lockup — fallback shown only if the logo image is missing */
+.fs-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 4px 22px 4px;
+}
+
+.fs-brand-mark {
+    width: 46px;
+    height: 46px;
+    display: grid;
+    place-items: center;
+    border-radius: 14px;
+    background: linear-gradient(140deg, #4b8de5 0%, #21a88f 100%);
+    color: #fff;
+    font-size: 22px;
+    font-weight: 800;
+}
+
+.fs-brand-name {
+    font-size: 23px;
+    line-height: 1.05;
+    font-weight: 780;
+    letter-spacing: -0.8px;
+}
+
+.fs-brand-tagline {
+    color: var(--fs-muted);
+    font-size: 10.5px;
+    margin-top: 5px;
+    letter-spacing: 0.035em;
+}
+
+.fs-side-label {
+    color: var(--fs-muted);
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    margin: 18px 0 9px 9px;
+}
+
+.fs-side-footer {
+    color: var(--fs-muted);
+    font-size: 10px;
+    line-height: 1.6;
+    border-top: 1px solid var(--fs-line);
+    margin-top: 22px;
+    padding: 15px 4px 0;
+}
+
+/* Navigation buttons: left-aligned; hover colors come from the theme.
+   The active page uses the same brand gradient as primary buttons. */
+[data-testid="stSidebar"] .stButton > button,
+[data-testid="stSidebar"] .stButton > button > div {
+    justify-content: flex-start;
+    text-align: left;
+}
+
+[data-testid="stSidebar"] .stButton > button {
+    width: 100%;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: transparent;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 10px 14px;
+    transition: all 0.2s ease;
+}
+
+[data-testid="stSidebar"] .stButton > button:hover {
+    background: color-mix(in srgb, currentColor 8%, transparent);
+    border-color: var(--fs-line);
+}
+
+[data-testid="stSidebar"] .stButton > button[kind="primary"] {
+    background: linear-gradient(100deg, #3979d6, #238e9b);
+    border: 0;
+    font-weight: 700;
+    box-shadow: 0 5px 14px rgba(57, 121, 214, 0.28);
+}
+
+[data-testid="stSidebar"] .stButton > button[kind="primary"] p,
+[data-testid="stSidebar"] .stButton > button[kind="primary"] span {
+    color: #ffffff !important;
+}
+
+/* Sidebar collapse / expand toggle: always visible, brand gradient */
+[data-testid="stSidebarCollapseButton"],
+[data-testid="stSidebarCollapseButton"] > *,
+[data-testid="stExpandSidebarButton"] {
+    display: inline-flex !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+}
+
+[data-testid="stSidebarCollapseButton"] button,
+[data-testid="stExpandSidebarButton"] {
+    background: linear-gradient(135deg, #3f86e8 0%, #1fa38c 100%) !important;
+    border: 1.5px solid rgba(255, 255, 255, 0.85) !important;
+    border-radius: 9px !important;
+    padding: 0.25rem 0.4rem !important;
+    box-shadow: 0 3px 10px rgba(16, 36, 61, 0.35);
+    transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+[data-testid="stSidebarCollapseButton"] button:hover,
+[data-testid="stExpandSidebarButton"]:hover {
+    background: linear-gradient(135deg, #5a9bf2 0%, #2bb8a0 100%) !important;
+    transform: translateY(-1px);
+    box-shadow: 0 5px 14px rgba(16, 36, 61, 0.45);
+}
+
+[data-testid="stSidebarCollapseButton"] button *,
+[data-testid="stExpandSidebarButton"] * {
+    color: #ffffff !important;
+    fill: #ffffff !important;
+    opacity: 1 !important;
+}
+
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 900px) {
+    .block-container { padding: 1.25rem 1rem 2rem; }
+}

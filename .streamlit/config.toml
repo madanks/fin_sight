@@ -1,0 +1,43 @@
+# FinSight theme configuration
+# Streamlit picks "light" or "dark" from the user's system setting (or the
+# Settings menu choice) and applies the matching palette to every native
+# widget: titles, chat input, buttons, tables, bordered containers.
+
+[client]
+# We draw our own sidebar navigation. This hides the automatic page links
+# Streamlit would otherwise generate from the pages/ folder.
+showSidebarNavigation = false
+
+[theme]
+font = "sans-serif"
+baseRadius = "large"
+chartCategoricalColors = ["#3979d6", "#159b83", "#efb45c", "#8a6fd6", "#d85c68", "#aab8c8"]
+
+[theme.light]
+primaryColor = "#3979d6"
+backgroundColor = "#f4f7fb"
+secondaryBackgroundColor = "#e9eff7"
+textColor = "#172b45"
+borderColor = "#dbe4ef"
+
+[theme.dark]
+primaryColor = "#5b9cf0"
+backgroundColor = "#0b1626"
+secondaryBackgroundColor = "#13243b"
+textColor = "#e6eef8"
+borderColor = "#27405c"
+
+# Sidebar: white in light mode, navy in dark mode.
+[theme.light.sidebar]
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#eef3f9"
+textColor = "#172b45"
+primaryColor = "#3979d6"
+borderColor = "#dbe4ef"
+
+[theme.dark.sidebar]
+backgroundColor = "#10243d"
+secondaryBackgroundColor = "#173654"
+textColor = "#dce6f2"
+primaryColor = "#61a5f5"
+borderColor = "#2b4562"

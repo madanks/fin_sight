@@ -1,0 +1,67 @@
+"""Sidebar: branding, navigation buttons, and the educational disclaimer."""
+
+from types import ModuleType
+from typing import Sequence
+
+import streamlit as st
+
+from src.web_app.components.layout import html, logo_html
+
+SESSION_KEY = "selected_page"
+
+
+def _go_to(title: str) -> None:
+    # Runs before the script reruns, so the next pass already sees the change.
+    st.session_state[SESSION_KEY] = title
+
+
+def render_sidebar(pages: Sequence[ModuleType]) -> str:
+    """Draw the sidebar and return the title of the page to show."""
+    titles = [page.TITLE for page in pages]
+
+    current = st.session_state.get(SESSION_KEY, titles[0])
+    if current not in titles:  # e.g. a stale value from an older version
+        current = titles[0]
+
+    with st.sidebar:
+        # 1. Branding
+        logo = logo_html()
+        if logo:
+            html(logo)
+        else:
+            html(
+                """
+                <div class="fs-brand">
+                    <div class="fs-brand-mark">F</div>
+                    <div>
+                        <div class="fs-brand-name">FinSight</div>
+                        <div class="fs-brand-tagline">See Finance Clearly.</div>
+                    </div>
+                </div>
+                """
+            )
+
+        # 2. Navigation: one button per page, the active one is "primary"
+        html('<div class="fs-side-label">WORKSPACE</div>')
+        for page in pages:
+            st.button(
+                page.TITLE,
+                key=f"nav_{page.TITLE}",
+                icon=page.ICON,
+                type="primary" if page.TITLE == current else "secondary",
+                width="stretch",
+                on_click=_go_to,
+                args=(page.TITLE,),
+            )
+
+        # 3. Footer with the required educational disclaimer
+        html(
+            """
+            <div class="fs-side-footer">
+                <strong>FinSight v0.1.0</strong><br>
+                For educational purposes only. Not financial advice.
+            </div>
+            """
+        )
+
+    return current

@@ -1,0 +1,19 @@
+# Python virtual environment
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Environment variables
+.env
+.env.*
+
+# IDE
+.idea/
+.vscode/
+# Local agent skill links and manual backups
+.claude/
+.agents/
+*_backup_before_*
