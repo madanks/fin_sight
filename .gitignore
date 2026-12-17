@@ -24,3 +24,6 @@ __pycache__/
 htmlcov/
 .pytest_cache/
 .ruff_cache/
+
+# Local vector index (rebuilt from the knowledge base)
+.cache/

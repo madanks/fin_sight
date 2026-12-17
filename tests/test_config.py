@@ -17,7 +17,7 @@ def test_real_config_loads(raw):
     assert s.llm.model
     assert s.embeddings.dimensions == 1536
     assert s.vector_store.provider == "pinecone"
-    assert s.vector_store.fallback == "faiss"
+    assert s.vector_store.fallback == "numpy"
     assert s.market.cache_ttl_minutes == 30
 
 

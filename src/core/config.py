@@ -60,7 +60,7 @@ class VectorStoreSettings:
     provider: str
     fallback: str | None
     pinecone: PineconeSettings
-    faiss_index_dir: Path
+    numpy_index_dir: Path
 
 
 @dataclass(frozen=True)
@@ -119,7 +119,7 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
         emb, rag = _section(raw, "embeddings"), _section(raw, "rag")
         vs, market = _section(raw, "vector_store"), _section(raw, "market")
         val = _section(raw, "validation")
-        pc, fa = vs["pinecone"], vs["faiss"]
+        pc, fa = vs["pinecone"], vs["numpy"]
 
         settings = Settings(
             app_name=app["name"],
@@ -149,7 +149,7 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
                     region=pc["region"],
                     metric=pc["metric"],
                 ),
-                faiss_index_dir=PROJECT_ROOT / fa["index_dir"],
+                numpy_index_dir=PROJECT_ROOT / fa["index_dir"],
             ),
             market=MarketSettings(
                 primary_provider=market["primary_provider"],

@@ -24,18 +24,18 @@ rag:
   chunk_size: 900
   chunk_overlap: 150
   top_k: 4
-  min_score: 0.25
+  min_score: 0.30
 
 vector_store:
-  provider: pinecone # pinecone | faiss
-  fallback: faiss # used when the primary store is unreachable
+  provider: pinecone # pinecone | numpy
+  fallback: numpy # used when the primary store is unreachable
   pinecone:
     index_name: finsight
     cloud: aws
     region: us-east-1
     metric: cosine
-  faiss:
-    index_dir: .cache/faiss
+  numpy:
+    index_dir: .cache/numpy
 
 market:
   primary_provider: yfinance
