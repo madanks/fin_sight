@@ -1,0 +1,8 @@
+symbol,name,asset_class,shares,avg_cost
+VTI,Vanguard Total Stock Market ETF,stock,40,210.00
+VXUS,Vanguard Total International Stock ETF,stock,30,55.00
+BND,Vanguard Total Bond Market ETF,bond,50,73.00
+AAPL,Apple Inc.,stock,15,150.00
+MSFT,Microsoft Corp.,stock,8,300.00
+NVDA,NVIDIA Corp.,stock,10,90.00
+SCHD,Schwab U.S. Dividend Equity ETF,stock,25,27.00

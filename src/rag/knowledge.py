@@ -105,3 +105,31 @@ def load_articles(directory: Path) -> list[Article]:
     if not directory.is_dir():
         raise KnowledgeBaseError(f"Knowledge-base folder not found: {directory}")
     return [parse_article(p) for p in sorted(directory.glob("*.md"))]
+
+
+@dataclass(frozen=True)
+class GlossaryTerm:
+    term: str
+    definition: str
+
+
+def load_glossary(path: Path) -> list[GlossaryTerm]:
+    """Load glossary terms from YAML, rejecting blanks and duplicates."""
+    if not path.is_file():
+        raise KnowledgeBaseError(f"Glossary file not found: {path}")
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    items = raw.get("terms") if isinstance(raw, dict) else None
+    if not isinstance(items, list) or not items:
+        raise KnowledgeBaseError("Glossary must contain a non-empty 'terms' list.")
+    terms: list[GlossaryTerm] = []
+    seen: set[str] = set()
+    for item in items:
+        term = str(item.get("term", "")).strip() if isinstance(item, dict) else ""
+        definition = str(item.get("definition", "")).strip() if isinstance(item, dict) else ""
+        if not term or not definition:
+            raise KnowledgeBaseError(f"Glossary entry needs a term and a definition: {item!r}")
+        if term.lower() in seen:
+            raise KnowledgeBaseError(f"Duplicate glossary term: {term}")
+        seen.add(term.lower())
+        terms.append(GlossaryTerm(term, definition))
+    return terms

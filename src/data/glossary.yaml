@@ -1,0 +1,41 @@
+# Short plain-language definitions for the chat and UI tooltips.
+terms:
+  - {term: Asset, definition: "Anything you own that has value, such as cash, investments, or a home."}
+  - {term: Asset allocation, definition: "How you divide your money among stocks, bonds, cash, and other asset classes."}
+  - {term: Bond, definition: "A loan you make to a company or government in return for interest and repayment of the principal on a set date."}
+  - {term: Bull market, definition: "A period when stock prices are rising broadly."}
+  - {term: Bear market, definition: "A period when stock prices are falling broadly, often described as a drop of 20% or more from a recent peak."}
+  - {term: Capital gain, definition: "The profit when you sell an investment for more than your cost basis."}
+  - {term: Compound interest, definition: "Interest earned on both your original money and on interest already added."}
+  - {term: Cost basis, definition: "What you paid for an investment, including fees, used to figure your gain or loss when you sell."}
+  - {term: Credit score, definition: "A number that predicts how likely you are to repay a loan on time."}
+  - {term: Diversification, definition: "Spreading money across many investments so no single one can badly hurt you."}
+  - {term: Dividend, definition: "A payment a company makes to shareholders out of its profits."}
+  - {term: Dividend yield, definition: "The yearly dividend per share divided by the share price."}
+  - {term: Emergency fund, definition: "Savings set aside for unexpected costs or loss of income."}
+  - {term: ETF, definition: "Exchange-traded fund: a fund that holds many investments and trades on an exchange like a stock."}
+  - {term: Expense ratio, definition: "The yearly fee a fund charges, shown as a percentage of the money invested."}
+  - {term: Fixed income, definition: "Investments, mostly bonds, that pay a set amount of interest."}
+  - {term: Index fund, definition: "A fund that tries to match the performance of a market index instead of beating it."}
+  - {term: Inflation, definition: "A general rise in prices over time, which lowers what each dollar can buy."}
+  - {term: Interest rate, definition: "The cost of borrowing money, or the reward for lending it, shown as a percentage."}
+  - {term: Liquidity, definition: "How quickly and easily something can be sold for cash without losing much value."}
+  - {term: Liability, definition: "Money you owe, such as loans or credit card balances."}
+  - {term: Market cap, definition: "A company's total stock market value: share price times shares outstanding."}
+  - {term: Marginal tax rate, definition: "The tax rate on your last dollar of income."}
+  - {term: Maturity, definition: "The date when a bond's principal is repaid."}
+  - {term: Mutual fund, definition: "A fund that pools money from many investors to buy a collection of investments."}
+  - {term: Net worth, definition: "What you own minus what you owe."}
+  - {term: P/E ratio, definition: "Price-to-earnings ratio: share price divided by earnings per share."}
+  - {term: Portfolio, definition: "All of your investments considered together."}
+  - {term: Principal, definition: "The original amount invested or borrowed, before interest."}
+  - {term: Rebalancing, definition: "Adjusting your holdings to bring them back to your target mix."}
+  - {term: Required minimum distribution, definition: "The minimum yearly withdrawal the law requires from certain retirement accounts after a set age."}
+  - {term: Risk tolerance, definition: "Your ability and willingness to see your investments lose value in exchange for higher potential returns."}
+  - {term: Roth IRA, definition: "A retirement account funded with after-tax money, where qualified withdrawals are tax-free."}
+  - {term: Stock, definition: "A share of ownership in a company."}
+  - {term: Time horizon, definition: "How long you plan to invest before you need the money."}
+  - {term: Traditional IRA, definition: "A retirement account where contributions may be tax-deductible and withdrawals are taxed later."}
+  - {term: Volatility, definition: "How much and how fast an investment's price moves up and down."}
+  - {term: Wash sale, definition: "Selling at a loss and buying the same or a very similar investment within 30 days, which blocks the tax loss."}
+  - {term: Yield, definition: "The income an investment pays, shown as a percentage of its price or value."}

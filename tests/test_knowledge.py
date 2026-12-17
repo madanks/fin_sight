@@ -1,7 +1,10 @@
+import csv
+from pathlib import Path
+
 import pytest
 
 from src.core.config import get_settings
-from src.rag.knowledge import KnowledgeBaseError, load_articles, parse_article
+from src.rag.knowledge import KnowledgeBaseError, load_articles, load_glossary, parse_article
 
 BODY = " ".join(["word"] * 150)
 
@@ -82,3 +85,37 @@ def test_real_knowledge_base_is_valid_and_unique():
     articles = load_articles(get_settings().rag.knowledge_dir)
     assert articles, "knowledge base should not be empty"
     assert len({a.title for a in articles}) == len(articles)
+
+
+DATA_DIR = Path(__file__).resolve().parents[1] / "src" / "data"
+
+
+def test_real_glossary_loads():
+    terms = load_glossary(DATA_DIR / "glossary.yaml")
+    assert len(terms) >= 30
+    assert any(t.term == "Diversification" for t in terms)
+
+
+def test_glossary_rejects_bad_files(tmp_path):
+    with pytest.raises(KnowledgeBaseError, match="not found"):
+        load_glossary(tmp_path / "missing.yaml")
+    bad = tmp_path / "g.yaml"
+    bad.write_text("terms: []", encoding="utf-8")
+    with pytest.raises(KnowledgeBaseError, match="non-empty"):
+        load_glossary(bad)
+    bad.write_text("terms:\n  - {term: A}\n", encoding="utf-8")
+    with pytest.raises(KnowledgeBaseError, match="term and a definition"):
+        load_glossary(bad)
+    bad.write_text(
+        "terms:\n  - {term: A, definition: x}\n  - {term: a, definition: y}\n", encoding="utf-8"
+    )
+    with pytest.raises(KnowledgeBaseError, match="Duplicate"):
+        load_glossary(bad)
+
+
+def test_sample_portfolio_has_expected_columns():
+    with (DATA_DIR / "sample_portfolio.csv").open(encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    assert rows
+    assert set(rows[0]) == {"symbol", "name", "asset_class", "shares", "avg_cost"}
+    assert all(float(r["shares"]) > 0 and float(r["avg_cost"]) > 0 for r in rows)
