@@ -13,7 +13,8 @@ def raw():
 
 def test_real_config_loads(raw):
     s = build_settings(raw, env={})
-    assert s.llm.model == "gpt-5.4-mini-2026-03-17"
+    assert s.llm.model == raw["llm"]["model"]  # whatever model the config names
+    assert s.llm.model
     assert s.embeddings.dimensions == 1536
     assert s.vector_store.provider == "pinecone"
     assert s.vector_store.fallback == "faiss"

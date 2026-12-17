@@ -86,8 +86,7 @@ class Secrets:
         value = getattr(self, name, None)
         if not value:
             env_name = name.upper()
-            raise ConfigError(
-                f"Missing {env_name}. Add it to your .env file (see .env.example).")
+            raise ConfigError(f"Missing {env_name}. Add it to your .env file (see .env.example).")
         return value
 
 
@@ -168,8 +167,7 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
         raise ConfigError(f"config.yaml is missing the key {exc}.") from exc
 
     if settings.rag.chunk_overlap >= settings.rag.chunk_size:
-        raise ConfigError(
-            "rag.chunk_overlap must be smaller than rag.chunk_size.")
+        raise ConfigError("rag.chunk_overlap must be smaller than rag.chunk_size.")
     return settings
 
 

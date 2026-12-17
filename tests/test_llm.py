@@ -40,7 +40,7 @@ def test_complete_returns_text_and_sends_model():
     client = LLMClient(make_settings(), client=fake)
     assert client.complete([{"role": "user", "content": "hi"}]) == "hello"
     kwargs = fake.chat.completions.create.call_args.kwargs
-    assert kwargs["model"] == "gpt-5.4-mini-2026-03-17"
+    assert kwargs["model"] == make_settings().llm.model
     assert "temperature" not in kwargs  # null in config -> not sent
 
 
