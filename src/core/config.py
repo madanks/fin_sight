@@ -1,0 +1,183 @@
+"""Typed application settings.
+
+Settings come from ``config.yaml``. Secrets come only from
+environment variables, loaded from ``.env`` when present.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+import yaml
+from dotenv import load_dotenv
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+CONFIG_PATH = PROJECT_ROOT / "config.yaml"
+
+
+class ConfigError(RuntimeError):
+    """Raised when settings or required secrets are missing or invalid."""
+
+
+@dataclass(frozen=True)
+class LLMSettings:
+    model: str
+    temperature: float | None
+    max_output_tokens: int
+    timeout_seconds: float
+    max_retries: int
+
+
+@dataclass(frozen=True)
+class EmbeddingSettings:
+    model: str
+    dimensions: int
+
+
+@dataclass(frozen=True)
+class RAGSettings:
+    knowledge_dir: Path
+    chunk_size: int
+    chunk_overlap: int
+    top_k: int
+    min_score: float
+
+
+@dataclass(frozen=True)
+class PineconeSettings:
+    index_name: str
+    cloud: str
+    region: str
+    metric: str
+
+
+@dataclass(frozen=True)
+class VectorStoreSettings:
+    provider: str
+    fallback: str | None
+    pinecone: PineconeSettings
+    faiss_index_dir: Path
+
+
+@dataclass(frozen=True)
+class MarketSettings:
+    primary_provider: str
+    backup_provider: str | None
+    cache_ttl_minutes: int
+
+
+@dataclass(frozen=True)
+class ValidationSettings:
+    max_query_chars: int
+
+
+@dataclass(frozen=True)
+class Secrets:
+    openai_api_key: str | None = field(default=None, repr=False)
+    pinecone_api_key: str | None = field(default=None, repr=False)
+    alpha_vantage_api_key: str | None = field(default=None, repr=False)
+
+    def require(self, name: str) -> str:
+        """Return a secret or raise a clear error telling the user what to set."""
+        value = getattr(self, name, None)
+        if not value:
+            env_name = name.upper()
+            raise ConfigError(
+                f"Missing {env_name}. Add it to your .env file (see .env.example).")
+        return value
+
+
+@dataclass(frozen=True)
+class Settings:
+    app_name: str
+    version: str
+    log_level: str
+    llm: LLMSettings
+    embeddings: EmbeddingSettings
+    rag: RAGSettings
+    vector_store: VectorStoreSettings
+    market: MarketSettings
+    validation: ValidationSettings
+    secrets: Secrets
+
+
+def _section(raw: dict[str, Any], key: str) -> dict[str, Any]:
+    value = raw.get(key)
+    if not isinstance(value, dict):
+        raise ConfigError(f"config.yaml is missing the '{key}' section.")
+    return value
+
+
+def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Settings:
+    """Build Settings from a parsed YAML dict and an environment mapping."""
+    env = os.environ if env is None else env
+    try:
+        app, llm = _section(raw, "app"), _section(raw, "llm")
+        emb, rag = _section(raw, "embeddings"), _section(raw, "rag")
+        vs, market = _section(raw, "vector_store"), _section(raw, "market")
+        val = _section(raw, "validation")
+        pc, fa = vs["pinecone"], vs["faiss"]
+
+        settings = Settings(
+            app_name=app["name"],
+            version=str(app["version"]),
+            log_level=str(app.get("log_level", "INFO")).upper(),
+            llm=LLMSettings(
+                model=llm["model"],
+                temperature=llm.get("temperature"),
+                max_output_tokens=int(llm["max_output_tokens"]),
+                timeout_seconds=float(llm["timeout_seconds"]),
+                max_retries=int(llm["max_retries"]),
+            ),
+            embeddings=EmbeddingSettings(emb["model"], int(emb["dimensions"])),
+            rag=RAGSettings(
+                knowledge_dir=PROJECT_ROOT / rag["knowledge_dir"],
+                chunk_size=int(rag["chunk_size"]),
+                chunk_overlap=int(rag["chunk_overlap"]),
+                top_k=int(rag["top_k"]),
+                min_score=float(rag["min_score"]),
+            ),
+            vector_store=VectorStoreSettings(
+                provider=vs["provider"],
+                fallback=vs.get("fallback"),
+                pinecone=PineconeSettings(
+                    index_name=pc["index_name"],
+                    cloud=pc["cloud"],
+                    region=pc["region"],
+                    metric=pc["metric"],
+                ),
+                faiss_index_dir=PROJECT_ROOT / fa["index_dir"],
+            ),
+            market=MarketSettings(
+                primary_provider=market["primary_provider"],
+                backup_provider=market.get("backup_provider"),
+                cache_ttl_minutes=int(market["cache_ttl_minutes"]),
+            ),
+            validation=ValidationSettings(int(val["max_query_chars"])),
+            secrets=Secrets(
+                openai_api_key=env.get("OPENAI_API_KEY") or None,
+                pinecone_api_key=env.get("PINECONE_API_KEY") or None,
+                alpha_vantage_api_key=env.get("ALPHA_VANTAGE_API_KEY") or None,
+            ),
+        )
+    except KeyError as exc:
+        raise ConfigError(f"config.yaml is missing the key {exc}.") from exc
+
+    if settings.rag.chunk_overlap >= settings.rag.chunk_size:
+        raise ConfigError(
+            "rag.chunk_overlap must be smaller than rag.chunk_size.")
+    return settings
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Load settings once per process (``get_settings.cache_clear()`` to reload)."""
+    load_dotenv(PROJECT_ROOT / ".env")
+    if not CONFIG_PATH.exists():
+        raise ConfigError(f"Config file not found: {CONFIG_PATH}")
+    raw = yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8")) or {}
+    return build_settings(raw)

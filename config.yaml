@@ -1,0 +1,46 @@
+# FinSight settings(all non-secret settings lives here). Safe to commit: API keys live in .env, never here.
+
+app:
+  name: FinSight
+  version: 0.1.0
+  log_level: INFO
+
+llm:
+  model: gpt-4.1-mini
+  #model: gpt-5.4-mini-2026-03-17
+  # Optional sampling settings. Leave null to use the model default;
+  # some newer models reject non-default values.
+  temperature: null
+  max_output_tokens: 1200
+  timeout_seconds: 30
+  max_retries: 3
+
+embeddings:
+  model: text-embedding-3-small
+  dimensions: 1536
+
+rag:
+  knowledge_dir: src/data/knowledge_base
+  chunk_size: 900
+  chunk_overlap: 150
+  top_k: 4
+  min_score: 0.25
+
+vector_store:
+  provider: pinecone # pinecone | faiss
+  fallback: faiss # used when the primary store is unreachable
+  pinecone:
+    index_name: finsight
+    cloud: aws
+    region: us-east-1
+    metric: cosine
+  faiss:
+    index_dir: .cache/faiss
+
+market:
+  primary_provider: yfinance
+  backup_provider: alpha_vantage
+  cache_ttl_minutes: 30
+
+validation:
+  max_query_chars: 1000

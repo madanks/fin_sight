@@ -1,7 +1,7 @@
 """Sidebar: branding, navigation buttons, and the educational disclaimer."""
 
+from collections.abc import Sequence
 from types import ModuleType
-from typing import Sequence
 
 import streamlit as st
 

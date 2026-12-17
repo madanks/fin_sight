@@ -9,6 +9,7 @@ __pycache__/
 # Environment variables
 .env
 .env.*
+!.env.example
 
 # IDE
 .idea/
@@ -17,3 +18,9 @@ __pycache__/
 .claude/
 .agents/
 *_backup_before_*
+
+# Test and coverage output
+.coverage
+htmlcov/
+.pytest_cache/
+.ruff_cache/
