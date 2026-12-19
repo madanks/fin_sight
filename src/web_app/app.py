@@ -15,6 +15,14 @@ if str(PROJECT_ROOT) not in sys.path:
 
 import streamlit as st  # noqa: E402
 
+from src.core.config import get_settings  # noqa: E402
+from src.utils.logging import (  # noqa: E402
+    call_context,
+    get_logger,
+    new_id,
+    session_context,
+    setup_logging,
+)
 from src.web_app.components.layout import FAV_PATH, load_styles  # noqa: E402
 from src.web_app.components.onboarding import render_onboarding  # noqa: E402
 from src.web_app.components.profile_picker import (  # noqa: E402
@@ -24,6 +32,10 @@ from src.web_app.components.profile_picker import (  # noqa: E402
 )
 from src.web_app.components.sidebar import render_sidebar  # noqa: E402
 from src.web_app.pages import PAGES  # noqa: E402
+
+_settings = get_settings()
+setup_logging(_settings.log_level, _settings.storage.data_dir / "logs" / "finsight.log")
+log = get_logger("finsight.app")
 
 # Must be the first Streamlit call in the script.
 st.set_page_config(
@@ -35,15 +47,30 @@ st.set_page_config(
 
 
 def main() -> None:
+    # One session id per browser session; every page run (a click, a message) is a call
+    # with its own call id. Questions asked inside a run get their own call ids as well.
+    new_session = "session_id" not in st.session_state
+    if new_session:
+        st.session_state["session_id"] = new_id()
+    with session_context(st.session_state["session_id"]), call_context():
+        if new_session:
+            log.info("session started")
+        _render()
+
+
+def _render() -> None:
     load_styles()
     selected_title = render_sidebar(PAGES)
     page = next(p for p in PAGES if p.TITLE == selected_title)
 
     # A new user (no profile chosen) answers the onboarding questions first.
     store = get_profile_store()
-    if current_profile(store) is None and not onboarding_skipped():
+    profile = current_profile(store)
+    if profile is None and not onboarding_skipped():
+        log.info("page run page=onboarding")
         render_onboarding(store)
         return
+    log.info("page run page=%r profile=%s", selected_title, profile.id if profile else "none")
     page.render()
 
 

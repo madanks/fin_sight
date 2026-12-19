@@ -17,6 +17,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from src.core.config import Settings, get_settings
+from src.utils.logging import get_logger
+
+log = get_logger(__name__)
 
 RISK_LEVELS = ("conservative", "moderate", "growth")
 LEVEL_CHOICES = ("beginner", "intermediate")  # must match the article levels (tested)
@@ -197,6 +200,9 @@ class ProfileStore:
                     now,
                 ),
             )
+        log.info(
+            "profile created id=%s level=%s risk=%s goals=%d", profile.id, level, risk, len(goals)
+        )
         return profile
 
     def get(self, profile_id: str) -> Profile | None:
@@ -232,10 +238,13 @@ class ProfileStore:
                 "UPDATE profiles SET name=?, level=?, risk=?, goals=?, updated_at=? WHERE id=?",
                 (name, level, risk, json.dumps(goals), saved.updated_at, profile_id),
             )
+        log.info("profile updated id=%s fields=%s", profile_id, ",".join(sorted(changes)) or "-")
         return saved
 
     def delete(self, profile_id: str) -> bool:
         """Remove a profile. Returns False if it did not exist."""
         with self._connect() as conn:
             cur = conn.execute("DELETE FROM profiles WHERE id = ?", (profile_id,))
-        return cur.rowcount > 0
+        removed = cur.rowcount > 0
+        log.info("profile deleted id=%s removed=%s", profile_id, removed)
+        return removed

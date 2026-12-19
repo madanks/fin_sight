@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -70,6 +71,29 @@ class Retrieval:
         return bool(self.hits)
 
 
+def _log_retrieval(
+    store: str,
+    categories: Sequence[str] | None,
+    level: str | None,
+    hits: list[SearchHit],
+    promoted: int,
+    filler: int,
+) -> None:
+    scores = [h.score for h in hits]
+    log.info(
+        "retrieve store=%s categories=%s level=%s hits=%d best=%.2f worst=%.2f "
+        "promoted=%d filler=%d",
+        store, ",".join(categories) if categories else "all", level or "any", len(hits),
+        max(scores, default=0.0), min(scores, default=0.0), promoted, filler,
+    )
+    if log.isEnabledFor(logging.DEBUG):
+        for rank, h in enumerate(hits, 1):
+            log.debug(
+                "retrieve hit rank=%d score=%.2f article=%s section=%r level=%s",
+                rank, h.score, h.chunk.article_id, h.chunk.section, h.chunk.level,
+            )
+
+
 class Retriever:
     def __init__(
         self,
@@ -93,7 +117,7 @@ class Retriever:
             batch = chunks[i : i + _EMBED_BATCH]
             vectors = self._llm.embed([c.embedding_text for c in batch])
             self._store.upsert(batch, vectors)
-        log.info("Indexed %d chunks into %s", len(chunks), self._store.name)
+        log.info("index built chunks=%d store=%s", len(chunks), self._store.name)
         return len(chunks)
 
     def ensure_index(self) -> None:
@@ -127,6 +151,7 @@ class Retriever:
 
         at_level = search(level)
         if not level:
+            _log_retrieval(self._store.name, cats, None, at_level, 0, 0)
             return Retrieval(at_level)
 
         seen = {h.chunk.id for h in at_level}
@@ -136,10 +161,10 @@ class Retriever:
             h for h in others if h.chunk.level != level and h.score >= best + RELEVANCE_MARGIN
         ][: rag.top_k // 2]
         filler = others if len(at_level) < MIN_LEVEL_HITS else []
-        if promoted or filler:
-            log.info("Level %s: %d promoted, %d filler", level, len(promoted), len(filler))
         merged: list[SearchHit] = []
         for h in promoted + at_level + filler:
             if all(h.chunk.id != m.chunk.id for m in merged):
                 merged.append(h)
-        return Retrieval(merged[: rag.top_k], preferred_level=level)
+        merged = merged[: rag.top_k]
+        _log_retrieval(self._store.name, cats, level, merged, len(promoted), len(filler))
+        return Retrieval(merged, preferred_level=level)

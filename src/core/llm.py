@@ -6,6 +6,7 @@ parameter handling live in one place.
 
 from __future__ import annotations
 
+import time
 from typing import Any, TypeVar
 
 from openai import APIConnectionError, APITimeoutError, InternalServerError, OpenAI, RateLimitError
@@ -49,10 +50,16 @@ class LLMClient:
             wait=wait_exponential(multiplier=1, min=1, max=10),
             reraise=True,
             before_sleep=lambda state: log.warning(
-                "OpenAI call failed (%s); retry %d", state.outcome.exception(), state.attempt_number
+                "llm call failed error=%s attempt=%d; retrying",
+                type(state.outcome.exception()).__name__, state.attempt_number,
             ),
         )(fn)
-        return wrapped()
+        try:
+            return wrapped()
+        except Exception as exc:
+            # Only the error type is logged: provider messages can echo parts of the request.
+            log.error("llm call failed for good error=%s", type(exc).__name__)
+            raise
 
     def _options(self) -> dict[str, Any]:
         cfg = self._settings.llm
@@ -63,18 +70,22 @@ class LLMClient:
 
     def complete(self, messages: list[dict[str, str]]) -> str:
         """Return the model's text reply for a list of chat messages."""
+        start = time.perf_counter()
         response = self._with_retry(
             lambda: self.client.chat.completions.create(messages=messages, **self._options())
         )
+        self._log_call("complete", start, response, messages=len(messages))
         return (response.choices[0].message.content or "").strip()
 
     def complete_structured(self, messages: list[dict[str, str]], schema: type[T]) -> T:
         """Return a reply parsed into a Pydantic model (structured outputs)."""
+        start = time.perf_counter()
         response = self._with_retry(
             lambda: self.client.chat.completions.parse(
                 messages=messages, response_format=schema, **self._options()
             )
         )
+        self._log_call("complete_structured", start, response, messages=len(messages))
         parsed = response.choices[0].message.parsed
         if parsed is None:
             raise ValueError("The model did not return a valid structured reply.")
@@ -85,7 +96,24 @@ class LLMClient:
         if not texts:
             return []
         emb = self._settings.embeddings
+        start = time.perf_counter()
         response = self._with_retry(
             lambda: self.client.embeddings.create(model=emb.model, input=texts)
         )
+        log.debug(
+            "llm embed model=%s texts=%d duration_ms=%d",
+            emb.model, len(texts), (time.perf_counter() - start) * 1000,
+        )
         return [item.embedding for item in response.data]
+
+    def _log_call(self, kind: str, start: float, response: Any, **extra: int) -> None:
+        usage = getattr(response, "usage", None)
+        log.info(
+            "llm %s model=%s duration_ms=%d prompt_tokens=%s completion_tokens=%s %s",
+            kind,
+            self._settings.llm.model,
+            (time.perf_counter() - start) * 1000,
+            getattr(usage, "prompt_tokens", "?"),
+            getattr(usage, "completion_tokens", "?"),
+            " ".join(f"{k}={v}" for k, v in extra.items()),
+        )

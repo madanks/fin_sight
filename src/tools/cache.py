@@ -23,6 +23,9 @@ from pathlib import Path
 from typing import Any
 
 from src.core.config import Settings, get_settings
+from src.utils.logging import get_logger
+
+log = get_logger(__name__)
 
 
 @dataclass(frozen=True)
@@ -92,11 +95,21 @@ class Cache:
         """The entry if it is younger than the TTL (or ``ttl_seconds``), else None."""
         entry = self._read(key)
         limit = self.ttl_seconds if ttl_seconds is None else ttl_seconds
-        return entry if entry and entry.age_seconds < limit else None
+        if entry and entry.age_seconds < limit:
+            log.debug("cache hit key=%s age_s=%d", key, entry.age_seconds)
+            return entry
+        reason = "expired" if entry else "missing"
+        log.debug("cache miss key=%s reason=%s", key, reason)
+        return None
 
     def get_stale(self, key: str) -> CacheEntry | None:
         """The entry whatever its age. Use only when fresh data cannot be fetched."""
-        return self._read(key)
+        entry = self._read(key)
+        log.debug(
+            "cache stale-read key=%s found=%s age_s=%s",
+            key, entry is not None, int(entry.age_seconds) if entry else "-",
+        )
+        return entry
 
     def set(self, key: str, value: Any) -> CacheEntry:
         """Save a value (replacing any older one) and return the new entry."""
@@ -109,14 +122,20 @@ class Cache:
                 "fetched_at = excluded.fetched_at",
                 (key, payload, now),
             )
+        log.debug("cache set key=%s bytes=%d", key, len(payload))
         return CacheEntry(key, value, now, 0.0)
 
     def delete(self, key: str) -> bool:
         with self._connect() as conn:
-            return conn.execute("DELETE FROM cache WHERE key = ?", (key,)).rowcount > 0
+            removed = conn.execute("DELETE FROM cache WHERE key = ?", (key,)).rowcount > 0
+        log.debug("cache delete key=%s removed=%s", key, removed)
+        return removed
 
     def prune(self, max_age_seconds: float) -> int:
         """Remove entries older than ``max_age_seconds``. Returns how many were removed."""
         cutoff = self._clock() - max_age_seconds
         with self._connect() as conn:
-            return conn.execute("DELETE FROM cache WHERE fetched_at < ?", (cutoff,)).rowcount
+            removed = conn.execute("DELETE FROM cache WHERE fetched_at < ?", (cutoff,)).rowcount
+        if removed:
+            log.info("cache prune removed=%d older_than_s=%d", removed, max_age_seconds)
+        return removed

@@ -23,6 +23,9 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from src.core.config import Settings, get_settings
+from src.utils.logging import get_logger
+
+log = get_logger(__name__)
 
 
 def _utc_today() -> date:
@@ -70,7 +73,9 @@ class CallBudget:
                 )"""
             )
             old = (self._today() - timedelta(days=keep_days)).isoformat()
-            conn.execute("DELETE FROM api_usage WHERE day < ?", (old,))  # keep the file small
+            pruned = conn.execute("DELETE FROM api_usage WHERE day < ?", (old,)).rowcount
+        if pruned:
+            log.debug("budget pruned old days rows=%d", pruned)
 
     @classmethod
     def alpha_vantage(cls, settings: Settings | None = None) -> CallBudget:
@@ -95,15 +100,26 @@ class CallBudget:
     def try_reserve(self) -> bool:
         """Count one call if today's budget allows it. False means: do not call the provider."""
         if self.daily_limit <= 0:
+            log.warning("budget refused provider=%s reason=limit_is_zero", self.provider)
             return False
         # One atomic statement, so two threads or processes can never pass the limit together.
         with self._connect() as conn:
-            cur = conn.execute(
+            row = conn.execute(
                 "INSERT INTO api_usage (provider, day, calls) VALUES (?, ?, 1) "
-                "ON CONFLICT(provider, day) DO UPDATE SET calls = calls + 1 WHERE calls < ?",
+                "ON CONFLICT(provider, day) DO UPDATE SET calls = calls + 1 WHERE calls < ? "
+                "RETURNING calls",
                 (self.provider, self._today().isoformat(), self.daily_limit),
+            ).fetchone()
+        if row is None:
+            log.warning(
+                "budget refused provider=%s used=%d limit=%d",
+                self.provider, self.daily_limit, self.daily_limit,
             )
-        return cur.rowcount == 1
+            return False
+        log.info(
+            "budget reserved provider=%s used=%d limit=%d", self.provider, row[0], self.daily_limit
+        )
+        return True
 
     def status(self) -> BudgetStatus:
         with self._connect() as conn:

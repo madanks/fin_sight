@@ -5,6 +5,7 @@ from types import ModuleType
 
 import streamlit as st
 
+from src.utils.logging import current_session_id
 from src.web_app.components.layout import html, logo_html
 from src.web_app.components.profile_picker import get_profile_store, render_profile_picker
 
@@ -60,10 +61,11 @@ def render_sidebar(pages: Sequence[ModuleType]) -> str:
 
         # 4. Footer with the required educational disclaimer
         html(
-            """
+            f"""
             <div class="fs-side-footer">
                 <strong>FinSight v0.1.0</strong><br>
-                For educational purposes only. Not financial advice.
+                For educational purposes only. Not financial advice.<br>
+                Session {current_session_id()}
             </div>
             """
         )

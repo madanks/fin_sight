@@ -9,8 +9,11 @@ from __future__ import annotations
 import streamlit as st
 
 from src.core.profile import MAX_GOALS, MAX_NAME_CHARS, ProfileError, ProfileStore
+from src.utils.logging import get_logger
 from src.web_app.components.layout import html, render_page_heading
 from src.web_app.components.profile_picker import select_profile, skip_onboarding
+
+log = get_logger(__name__)
 
 LEVEL_TEXT = {
     "beginner": "Beginner: I'm new to investing",
@@ -75,8 +78,10 @@ def render_onboarding(store: ProfileStore) -> None:
         try:
             profile = store.create(name, level, goals, risk)
         except ProfileError as exc:
+            log.info("onboarding rejected reason=%r", str(exc))  # messages hold no user input
             st.error(str(exc))
         else:
+            log.info("onboarding completed profile=%s", profile.id)
             select_profile(profile.id)
             st.rerun()
 

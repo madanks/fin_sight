@@ -11,7 +11,10 @@ from __future__ import annotations
 import streamlit as st
 
 from src.core.profile import Profile, ProfileStore
+from src.utils.logging import get_logger
 from src.web_app.components.layout import html
+
+log = get_logger(__name__)
 
 PROFILE_KEY = "profile_id"  # session-state key holding the chosen profile id
 NEW_USER_ID = ""  # stored while no profile is chosen (a real option, so the box shows it)
@@ -38,6 +41,7 @@ def select_profile(profile_id: str | None) -> None:
 
 def skip_onboarding() -> None:
     """Let a new user use the app without a profile (until they pick one)."""
+    log.info("onboarding skipped")
     st.session_state[SKIP_KEY] = True
 
 
@@ -66,9 +70,12 @@ def render_profile_picker(store: ProfileStore) -> Profile | None:
 
     if PENDING_KEY in st.session_state:  # a choice made after the picker was last drawn
         st.session_state[PROFILE_KEY] = st.session_state.pop(PENDING_KEY)
+        log.info("profile selected id=%s", st.session_state[PROFILE_KEY] or "new_user")
 
     # A saved choice can point at a profile that no longer exists; fall back to new user.
     if st.session_state.get(PROFILE_KEY) not in profiles:
+        if st.session_state.get(PROFILE_KEY):
+            log.warning("saved profile choice no longer exists; using new user")
         st.session_state[PROFILE_KEY] = NEW_USER_ID
 
     html('<div class="fs-side-label">PROFILE</div>')

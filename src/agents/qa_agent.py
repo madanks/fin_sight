@@ -11,7 +11,8 @@ If nothing relevant is found, the specialist says so instead of guessing.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import time
+from dataclasses import dataclass, field, replace
 
 from src.core.config import Settings, get_settings
 from src.core.disclaimer import SHORT_DISCLAIMER, TAX_DISCLAIMER, with_disclaimer
@@ -19,7 +20,7 @@ from src.core.llm import LLMClient
 from src.core.profile import Profile, profile_prompt_section
 from src.rag.knowledge import CATEGORIES
 from src.rag.retriever import Retriever, Source
-from src.utils.logging import get_logger
+from src.utils.logging import get_logger, call_context
 from src.utils.validation import ValidationError, clean_query
 
 log = get_logger(__name__)
@@ -97,6 +98,7 @@ class QAResponse:
     grounded: bool = False  # True when the answer is based on retrieved passages
     error: str | None = None  # user-safe message for invalid input
     agent: str = ""  # which specialist answered
+    call_id: str = ""  # id of this call in the logs (the UI can show it for support)
 
 
 class QAAgent:
@@ -141,31 +143,68 @@ class QAAgent:
 
         ``category`` can narrow the search to one of this specialist's own
         categories; any other value is ignored.
+
+        Every question is its own call with a new call id. Everything logged
+        while answering shares that id, so the question can be followed through
+        retrieval, the model call and citation checks; the session id (set by
+        the app) ties it to the rest of the user's session.
         """
+        with call_context(new=True) as call_id:
+            start = time.perf_counter()
+            response = replace(
+                self._answer(question, history, category, profile), call_id=call_id
+            )
+            log.info(
+                "answered agent=%s grounded=%s sources=%d error=%s duration_ms=%d",
+                self.spec.name, response.grounded, len(response.sources),
+                bool(response.error), (time.perf_counter() - start) * 1000,
+            )
+            return response
+
+    def _answer(
+        self,
+        question: object,
+        history: list[dict[str, str]] | None,
+        category: str | None,
+        profile: Profile | None,
+    ) -> QAResponse:
         name = self.spec.name
         try:
             query = clean_query(question, self._settings.validation.max_query_chars)
         except ValidationError as exc:
+            log.info("question rejected agent=%s reason=%r", name, str(exc))
             return QAResponse(answer=str(exc), error=str(exc), agent=name)
+
+        # Only the length is logged at INFO: questions can contain personal details.
+        log.info(
+            "question received agent=%s chars=%d turns=%d category=%s profile=%s",
+            name, len(query.text), len(history or []), category or "-",
+            profile.id if profile else "none",
+        )
+        log.debug("question preview agent=%s text=%r", name, query.text[:80])
 
         categories = [category] if category in self.spec.categories else list(self.spec.categories)
         try:
             level = profile.preferred_article_level() if profile else None
             retrieval = self._retriever.retrieve(query.text, categories, level)
             if not retrieval:
-                log.info("%s: no relevant passages", name)
+                log.info("no relevant passages agent=%s; model not called", name)
                 answer = with_disclaimer(self.spec.no_context_answer, self.spec.disclaimer)
                 return QAResponse(answer=answer, agent=name)
             reply = self._llm.complete(
                 self._messages(query.text, retrieval.context, history or [], profile)
             )
         except Exception:
-            log.exception("%s failed", name)
+            log.exception("agent failed agent=%s", name)
             return QAResponse(answer=ERROR_ANSWER, error=ERROR_ANSWER, agent=name)
 
         answer, sources = retrieval.cite(reply)
+        log.info(
+            "citations agent=%s passages=%d cited=%s",
+            name, len(retrieval.hits), ",".join(str(s.number) for s in sources) or "none",
+        )
         if not sources:
-            log.warning("%s: answer cited no retrieved passage", name)
+            log.warning("answer cited no retrieved passage agent=%s", name)
         return QAResponse(
             answer=with_disclaimer(answer, self.spec.disclaimer),
             sources=sources,

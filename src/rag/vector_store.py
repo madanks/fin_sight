@@ -78,6 +78,7 @@ class NumpyStore:
     def upsert(self, chunks: list[Chunk], vectors: list[list[float]]) -> None:
         if len(chunks) != len(vectors):
             raise ValueError("chunks and vectors must be the same length.")
+        log.debug("vector upsert store=numpy chunks=%d", len(chunks))
         merged = {c.id: (c, v) for c, v in zip(self._chunks, self._matrix_rows(), strict=True)}
         for chunk, vec in zip(chunks, _normalise(vectors), strict=True):
             merged[chunk.id] = (chunk, vec)
@@ -115,6 +116,10 @@ class NumpyStore:
             hits.append(SearchHit(chunk, float(scores[i])))
             if len(hits) == top_k:
                 break
+        log.debug(
+            "vector query store=numpy top_k=%d categories=%s level=%s returned=%d",
+            top_k, list(categories) if categories else "all", level or "any", len(hits),
+        )
         return hits
 
     def count(self) -> int:
@@ -158,6 +163,7 @@ class PineconeStore:
         ]
         for i in range(0, len(records), self._BATCH):
             self._index.upsert(vectors=records[i : i + self._BATCH])
+        log.debug("vector upsert store=pinecone chunks=%d", len(records))
 
     def query(
         self,
@@ -174,6 +180,10 @@ class PineconeStore:
         kwargs = {"filter": conditions} if conditions else {}
         res = self._index.query(
             vector=list(map(float, vector)), top_k=top_k, include_metadata=True, **kwargs
+        )
+        log.debug(
+            "vector query store=pinecone top_k=%d categories=%s level=%s returned=%d",
+            top_k, list(categories) if categories else "all", level or "any", len(res.matches),
         )
         return [SearchHit(_chunk_from_meta(m.id, m.metadata), float(m.score)) for m in res.matches]
 
@@ -197,5 +207,8 @@ def build_vector_store(settings: Settings) -> VectorStore:
     except Exception as exc:  # missing key, network, quota, bad config
         if not cfg.fallback or cfg.fallback == cfg.provider:
             raise
-        log.warning("%s unavailable (%s); falling back to %s", cfg.provider, exc, cfg.fallback)
+        log.warning(
+            "vector store unavailable provider=%s error=%s; falling back to %s",
+            cfg.provider, type(exc).__name__, cfg.fallback,
+        )
         return make(cfg.fallback)
