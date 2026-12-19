@@ -23,7 +23,7 @@ rag:
   knowledge_dir: src/data/knowledge_base
   chunk_size: 900
   chunk_overlap: 150
-  top_k: 4
+  top_k: 6
   min_score: 0.30
 
 vector_store:
