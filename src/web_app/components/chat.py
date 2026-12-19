@@ -15,6 +15,7 @@ from typing import Any
 import streamlit as st
 
 from src.utils.logging import get_logger
+from src.web_app.components.layout import FAV_PATH
 from src.web_app.components.support import render_answer_reference, render_error
 
 log = get_logger(__name__)
@@ -96,7 +97,9 @@ def render_warnings(message: dict[str, Any]) -> None:
 def render_message(message: dict[str, Any]) -> None:
     """Draw one stored message (user or assistant) in the chat."""
     role = message.get("role", "assistant")
-    with st.chat_message(role):
+    # The assistant speaks with the FinSight favicon instead of Streamlit's default robot.
+    avatar = str(FAV_PATH) if role == "assistant" and FAV_PATH.exists() else None
+    with st.chat_message(role, avatar=avatar):
         if role == "user":
             st.markdown(escape_markdown(message["content"]))
             return

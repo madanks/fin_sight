@@ -206,3 +206,11 @@ def test_identical_data_notes_are_shown_once(fake):
     )
     at = ask(run(), "VTI?")
     assert sum("Data: VTI" in c.value for c in at.caption) == 1
+
+
+def test_the_assistant_uses_the_finsight_icon_and_the_user_keeps_the_default(fake):
+    at = ask(run(), "What is an ETF?")
+    user, bot = at.chat_message
+    # Streamlit serves an image avatar as a media file; the default avatar is not an image.
+    assert str(bot.avatar).endswith(".png") and "media" in str(bot.avatar)
+    assert not str(user.avatar).endswith(".png")
