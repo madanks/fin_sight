@@ -22,30 +22,40 @@ for the user to approve it.
 ```mermaid
 flowchart LR
     U([User · Streamlit]) --> R[Router]
+    P[(Profile store · SQLite<br/>level, goals, risk)] -. shapes prompts and retrieval .-> R
     R --> QA[Finance Q&A<br/>QAAgent · finance spec]
     R --> TX[Tax Education<br/>QAAgent · tax spec]
     R --> MK[Market specialist]
     R --> PF[Portfolio specialist]
     R --> GL[Goals specialist]
     QA & TX --> KB[(Knowledge base<br/>Pinecone / NumPy)]
-    MK --> MD[Market data tool<br/>yfinance → Alpha Vantage → cache]
+    MK --> MD[MarketData tool]
+    MD --> C[(Cache · SQLite<br/>fresh + stale)]
+    MD --> YF[yfinance]
+    YF -. backup .-> AV[Alpha Vantage<br/>25 calls/day]
+    AV --- B[(Daily call budget)]
     PF --> OK{Human OK?}
     GL --> OK
     OK --> DB[(Portfolio & goals data)]
-    QA & TX & MK & PF & GL --> S[Answer + citations + disclaimer]
+    QA & TX & MK & PF & GL --> S[Answer + citations + disclaimer<br/>+ call id reference]
+    LOG[(Logs · session id + call id<br/>.data/logs/finsight.log)] -. traces every step .- R
 ```
+
+Built so far: the Q&A and Tax specialists, user profiles, the market data tool
+(with its cache and call budget) and the logging and support references. The
+router, the other specialists and the approval step are still to come.
 
 ### Layers
 
 | Layer | Folder | Responsibility |
 |-------|--------|----------------|
-| UI | `src/web_app/` | Streamlit app: Assistant, Portfolio, Markets and Goals tabs |
+| UI | `src/web_app/` | Streamlit app: Assistant, Portfolio, Markets and Goals tabs, sidebar, support references |
 | Workflow | `src/workflow/` | Router, running several agents for two-part questions, approval step |
 | Agents | `src/agents/` | Specialists that answer using only their tools and retrieved passages (`qa_agent.py` so far) |
-| Tools | `src/tools/` | Plain Python functions: market data, portfolio math, goal math |
+| Tools | `src/tools/` | Plain Python functions: market data (quotes, history, cache, call budget), later portfolio math and goal math |
 | RAG | `src/rag/` | Load articles → chunk by section → embed → vector store → retrieve → check citations |
 | Core | `src/core/` | Settings, the OpenAI client (`LLMClient`), disclaimers, user profiles |
-| Utils | `src/utils/` | Input validation, logging |
+| Utils | `src/utils/` | Input validation, logging with session and call ids, log tracing |
 | Data | `src/data/` | 67 curated articles, glossary, sample portfolio |
 
 ### Finance Q&A and Tax Education: one class, two specialists
@@ -138,13 +148,45 @@ article metadata, and there is no content written for experts.
   set by `storage.data_dir` in `config.yaml`. It is never committed.
 - **Chunks follow the article's structure.** Chunking per `##` section makes
   chunks small, so `top_k` is 6 rather than 4.
+- **Cache first, budget second.** Rate limits are treated as a graded
+  requirement: every quote goes through the cache, and the paid-for fallback is
+  gated by a daily counter.
+- **Every failure is traceable.** Each log line has a session id and a call id,
+  and errors shown to users carry the same ids (see
+  [Logging and tracing](#logging-and-tracing)).
 - _(More added as each phase lands.)_
 
 ## Rate limits and caching
 
-_To do (Phase 3)._ Alpha Vantage's free tier allows 25 calls a day. The plan:
-yfinance first, Alpha Vantage as backup, every quote cached on disk with a
-30-minute TTL, a daily call counter, and a data-age label on every price.
+Alpha Vantage's free tier allows **25 calls a day** (and about one request a
+second), so every price is cached and the daily limit is counted. Code:
+`src/tools/market_data.py`, `market_providers.py`, `cache.py`, `budget.py`.
+
+For each request, `MarketData` tries these in order and stops at the first
+that works:
+
+1. **Fresh cache.** A quote is fresh for 30 minutes (`market.cache_ttl_minutes`).
+   History (1M, 6M, 1Y, 5Y) is fresh for 6 hours, since daily bars change once
+   a day. No provider is called.
+2. **yfinance** (primary, no key, no daily limit).
+3. **Alpha Vantage** (backup), only if the daily budget has calls left.
+4. **Stale cache.** If every provider fails, the last good data is returned,
+   marked as old, with a notice saying so.
+5. **A friendly error.** Only when there is nothing cached at all.
+
+Details:
+- **Cache:** SQLite file in `.data/`. Reads can ask for fresh-only or
+  allow-stale; the Markets tab will show the age of every price.
+- **Call budget:** an atomic counter per UTC day (`INSERT … RETURNING`), so two
+  sessions can't spend the same call. When the 25 are used, Alpha Vantage is
+  skipped and the log says so.
+- **Honest data:** Alpha Vantage's free `compact` history holds about 100 daily
+  bars. If that does not cover the period asked for (for example 1Y), the
+  result is marked `limited` instead of pretending to be complete.
+- **Notices:** a fallback tells the user, for example "Yahoo Finance was
+  unavailable. Used Alpha Vantage instead."
+- **No secrets in errors or logs:** the Alpha Vantage URL contains the key, so
+  it is never logged or shown; only the error type is.
 
 ---
 
@@ -198,6 +240,65 @@ python scripts/build_index.py --query "What is an ETF?"   # test search
 streamlit run src/web_app/app.py
 ```
 
+## Logging and tracing
+
+Logs go to the terminal and to a rotating file, `.data/logs/finsight.log`
+(1 MB per file, 3 older files kept, git-ignored). The level comes from
+`app.log_level` in `config.yaml`; use `DEBUG` to see cache hits, retrieval
+scores and every provider call.
+
+Every line carries two ids:
+
+- **Session id**: one per browser session, the same for every click and chat
+  message that user makes. It is shown at the bottom of the sidebar.
+- **Call id**: one per call, meaning each chat question and each page run.
+  Every line logged while handling it, from any module, carries the same call
+  id. Answers expose it as `QAResponse.call_id`.
+
+```
+time                    | level | session  | call     | logger              | message
+2026-12-18 23:59:56,203 | INFO  | c5d0022c | c435bbea | src.agents.qa_agent | question received agent=finance_qa chars=29 ...
+2026-12-18 23:59:58,797 | INFO  | c5d0022c | c435bbea | src.rag.retriever   | retrieve store=pinecone level=beginner hits=6 best=0.76 ...
+2026-12-19 00:00:01,268 | INFO  | c5d0022c | c435bbea | src.core.llm        | llm complete model=gpt-4.1-mini duration_ms=2470 prompt_tokens=990 ...
+2026-12-19 00:00:01,269 | INFO  | c5d0022c | c435bbea | src.agents.qa_agent | answered agent=finance_qa grounded=True sources=3 duration_ms=5066
+```
+
+Trace either id (the tool also reads the rotated log files and keeps
+tracebacks with their lines):
+
+```bash
+python scripts/trace_logs.py c435bbea   # one question, end to end
+python scripts/trace_logs.py c5d0022c   # everything in one user's session
+grep -E "WARNING|ERROR" .data/logs/finsight.log   # what went wrong
+```
+
+### Capturing the ids when something fails
+
+Users can copy the ids without any technical steps
+(`src/web_app/components/support.py`):
+- Every error message shows a copyable line: `session <id> · call <id>`.
+- Every answer shows a small `Reference: session … · call …` caption.
+- The sidebar has a **Support info** expander with the session id, the current
+  page-run call id, the last answer's call id and the app version.
+- Each page is wrapped in `guarded()`: an unexpected exception is logged with
+  `log.exception` under the active ids, and the user sees a friendly message
+  plus the reference line, never a traceback.
+
+The ids are random and hold no user data, so they are safe to share.
+
+Conventions for new code:
+- Get a logger with `get_logger(__name__)`. Write short `event key=value` lines.
+- **DEBUG** for detail (cache hits, scores); **INFO** for things that happened
+  (question answered, provider used, profile created); **WARNING** when
+  something failed but the app coped (provider down, stale data served, daily
+  limit reached); **ERROR** / `log.exception` for failures the user saw.
+- Wrap each user-facing operation in `call_context()` so its lines share a call
+  id (`call_context(new=True)` for a separate call such as one chat question).
+  The app sets the session id with `session_context()`.
+- **Never log** API keys or URLs that contain them, profile names or goals, or
+  full user questions (only lengths and ids; a short preview is DEBUG only).
+  Tests check this.
+
 ## Testing
 
 ```bash
@@ -206,7 +307,10 @@ ruff check .
 ```
 
 Tests use fake OpenAI and vector store clients, so they need no API keys. The
-sidebar and onboarding form are tested with Streamlit's built-in app tester.
+sidebar, onboarding form and support references are tested with Streamlit's
+built-in app tester. Market data tests use fake providers, so they never use
+the daily Alpha Vantage allowance. Log tests also check that no keys, profile
+names or question text reach the logs.
 
 ---
 
@@ -221,7 +325,9 @@ sidebar and onboarding form are tested with Streamlit's built-in app tester.
 | Finance Q&A and Tax Education specialists (`QAAgent`) | ✅ Done |
 | User profiles: store, sidebar picker, onboarding form | ✅ Done |
 | Profile used in prompts and in level-based retrieval | ✅ Done |
-| Market data tool and Markets tab | ⬜ Next |
+| Market data tool: cache, daily call budget, yfinance + Alpha Vantage | ✅ Done |
+| Logging with session and call ids, trace tool, support references | ✅ Done |
+| Markets tab (quote card, chart, watchlist) | ⬜ Next |
 | Router and Assistant tab | ⬜ |
 | Portfolio specialist and approval step | ⬜ |
 | Goals specialist | ⬜ Stretch |

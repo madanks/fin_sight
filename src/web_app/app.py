@@ -31,6 +31,7 @@ from src.web_app.components.profile_picker import (  # noqa: E402
     onboarding_skipped,
 )
 from src.web_app.components.sidebar import render_sidebar  # noqa: E402
+from src.web_app.components.support import guarded  # noqa: E402
 from src.web_app.pages import PAGES  # noqa: E402
 
 _settings = get_settings()
@@ -68,10 +69,10 @@ def _render() -> None:
     profile = current_profile(store)
     if profile is None and not onboarding_skipped():
         log.info("page run page=onboarding")
-        render_onboarding(store)
+        guarded(lambda: render_onboarding(store), "onboarding")
         return
     log.info("page run page=%r profile=%s", selected_title, profile.id if profile else "none")
-    page.render()
+    guarded(page.render, f"page {selected_title!r}")
 
 
 main()

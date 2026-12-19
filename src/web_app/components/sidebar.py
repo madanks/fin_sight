@@ -8,6 +8,7 @@ import streamlit as st
 from src.utils.logging import current_session_id
 from src.web_app.components.layout import html, logo_html
 from src.web_app.components.profile_picker import get_profile_store, render_profile_picker
+from src.web_app.components.support import APP_VERSION, render_debug_expander
 
 SESSION_KEY = "selected_page"
 
@@ -63,11 +64,12 @@ def render_sidebar(pages: Sequence[ModuleType]) -> str:
         html(
             f"""
             <div class="fs-side-footer">
-                <strong>FinSight v0.1.0</strong><br>
+                <strong>FinSight v{APP_VERSION}</strong><br>
                 For educational purposes only. Not financial advice.<br>
                 Session {current_session_id()}
             </div>
             """
         )
+        render_debug_expander()
 
     return current
