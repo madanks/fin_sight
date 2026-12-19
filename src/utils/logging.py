@@ -134,8 +134,11 @@ def setup_logging(level: str = "INFO", log_file: Path | str | None = None) -> No
 
     root.setLevel(numeric)
     # Keep third-party libraries quiet unless we are debugging.
-    for noisy in ("httpx", "httpcore", "urllib3", "openai", "pinecone", "yfinance", "peewee"):
+    for noisy in ("httpx", "httpcore", "urllib3", "openai", "pinecone", "peewee"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+    # yfinance logs its own failures at ERROR (with raw HTTP bodies). Our providers log each
+    # failure with the session and call ids, so silence the library's duplicate lines.
+    logging.getLogger("yfinance").setLevel(logging.CRITICAL)
 
 
 def get_logger(name: str) -> logging.Logger:

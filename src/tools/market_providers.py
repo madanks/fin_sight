@@ -25,6 +25,10 @@ class ProviderError(Exception):
     """A provider could not give usable data (network, unknown symbol, rate limit...)."""
 
 
+class SymbolNotFound(ProviderError):
+    """The provider answered, but has no data for this symbol (a typo or a delisted ticker)."""
+
+
 class Provider(Protocol):
     name: str
     uses_budget: bool  # True if each call counts against a daily limit
@@ -83,8 +87,12 @@ class YFinanceProvider:
             price = _number(info["last_price"], "price")
             previous = _optional_number(info["previous_close"])
             currency = info["currency"] or None
-        except ProviderError:
+        except SymbolNotFound:
             raise
+        except (KeyError, ProviderError):
+            # For an unknown symbol yfinance either has no price or fails to build its
+            # trading-period info (a KeyError). Both mean "no such symbol".
+            raise SymbolNotFound("yfinance has no data for this symbol.") from None
         except Exception as exc:  # yfinance raises many kinds of errors
             raise ProviderError(f"yfinance failed: {type(exc).__name__}") from None
         return Quote(symbol, price, previous, currency, self.name)
@@ -97,7 +105,7 @@ class YFinanceProvider:
         except Exception as exc:
             raise ProviderError(f"yfinance failed: {type(exc).__name__}") from None
         if closes.empty:
-            raise ProviderError("No price history returned.")
+            raise SymbolNotFound("No price history returned.")
         bars = [Bar(ts.strftime("%Y-%m-%d"), float(c)) for ts, c in closes.items()]
         return History(symbol, period, bars, self.name)
 
@@ -140,12 +148,16 @@ class AlphaVantageProvider:
         data = self._fetch(url)
         if not isinstance(data, dict):
             raise ProviderError("Unexpected Alpha Vantage response.")
-        if any(k in data for k in ("Note", "Information", "Error Message")):
-            raise ProviderError("Alpha Vantage refused the request (limit or unknown symbol).")
+        if "Error Message" in data:
+            raise SymbolNotFound("Alpha Vantage does not know this symbol.")
+        if any(k in data for k in ("Note", "Information")):
+            raise ProviderError("Alpha Vantage refused the request (rate limit).")
         return data
 
     def quote(self, symbol: str) -> Quote:
         raw = self._call(function="GLOBAL_QUOTE", symbol=symbol).get("Global Quote") or {}
+        if not raw:  # an unknown symbol comes back as an empty quote
+            raise SymbolNotFound("Alpha Vantage has no quote for this symbol.")
         price = _number(raw.get("05. price"), "price")
         previous = _optional_number(raw.get("08. previous close"))
         return Quote(symbol, price, previous, None, self.name)  # no currency in this response
@@ -159,8 +171,10 @@ class AlphaVantageProvider:
             for day, values in sorted(series.items())
             if day >= start.isoformat()
         ]
+        if not series:
+            raise SymbolNotFound("Alpha Vantage has no history for this symbol.")
         if not bars:
-            raise ProviderError("No price history returned.")
+            raise ProviderError("No price history returned for this period.")
         # "compact" holds only about 100 days, so longer periods may be cut short.
         earliest = date.fromisoformat(bars[0].date)
         limited = earliest > start + timedelta(days=10)

@@ -177,6 +177,17 @@ tools instead of guessing. Code: `src/core/tooling.py` and
 - Every tool call is logged under the caller's call id (`tool call name=…
   ok=… duration_ms=…`). Argument values are DEBUG only; output is capped.
 
+### Market tools for the model
+
+`src/tools/market_tools.py` wraps `MarketData` as two tools for the Market
+specialist: `get_stock_quote(symbol)` and `get_price_history(symbol, period)`.
+- All arithmetic (change, percent change, high, low) is done in Python; history
+  is sent as a summary, never as hundreds of bars.
+- Every result carries `data_as_of`, the source name, any fallback `notice`, and
+  a `warning` when the data is out of date or only partly covers the period.
+- Bad tickers and market failures become `ToolError` messages the model can
+  relay ("No market data found for ZZZZQ. Check that the symbol is correct.").
+
 ## Rate limits and caching
 
 Alpha Vantage's free tier allows **25 calls a day** (and about one request a
@@ -201,6 +212,9 @@ Details:
 - **Call budget:** an atomic counter per UTC day (`INSERT … RETURNING`), so two
   sessions can't spend the same call. When the 25 are used, Alpha Vantage is
   skipped and the log says so.
+- **Mistyped symbols are free:** if a provider says the symbol does not exist
+  (as opposed to being down), the budgeted Alpha Vantage backup is skipped, so
+  typos cannot use up the 25 daily calls. Other free providers are still tried.
 - **Honest data:** Alpha Vantage's free `compact` history holds about 100 daily
   bars. If that does not cover the period asked for (for example 1Y), the
   result is marked `limited` instead of pretending to be complete.
@@ -349,7 +363,8 @@ names or question text reach the logs.
 | Market data tool: cache, daily call budget, yfinance + Alpha Vantage | ✅ Done |
 | Logging with session and call ids, trace tool, support references | ✅ Done |
 | Tool calling in `LLMClient` (tool registry, safe executor, round limit) | ✅ Done |
-| Market tools for the model, Market specialist | ⬜ Next |
+| Market tools for the model (quote, price history) | ✅ Done |
+| Market specialist | ⬜ Next |
 | Markets tab (quote card, chart, watchlist) | ⬜ |
 | Router and Assistant tab | ⬜ |
 | Portfolio specialist and approval step | ⬜ |

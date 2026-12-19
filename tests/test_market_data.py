@@ -8,7 +8,12 @@ from src.core.config import CONFIG_PATH, ConfigError, build_settings
 from src.tools.budget import CallBudget
 from src.tools.cache import Cache
 from src.tools.market_data import MarketData, build_market_data
-from src.tools.market_providers import AlphaVantageProvider, ProviderError, YFinanceProvider
+from src.tools.market_providers import (
+    AlphaVantageProvider,
+    ProviderError,
+    SymbolNotFound,
+    YFinanceProvider,
+)
 from src.tools.market_types import Bar, History, MarketDataError, Quote
 from src.utils.validation import ValidationError
 
@@ -27,18 +32,24 @@ class Clock:
 class FakeProvider:
     """A provider that returns canned data or raises, and counts its calls."""
 
-    def __init__(self, name, price=100.0, fail=False, uses_budget=False, available=True):
+    def __init__(
+        self, name, price=100.0, fail=False, uses_budget=False, available=True, missing=False
+    ):
         self.name, self.uses_budget, self.available = name, uses_budget, available
-        self.price, self.fail, self.calls = price, fail, 0
+        self.price, self.fail, self.calls, self.missing = price, fail, 0, missing
 
     def quote(self, symbol):
         self.calls += 1
+        if self.missing:
+            raise SymbolNotFound("no such symbol")
         if self.fail:
             raise ProviderError("down")
         return Quote(symbol, self.price, 90.0, "USD", self.name)
 
     def history(self, symbol, period):
         self.calls += 1
+        if self.missing:
+            raise SymbolNotFound("no such symbol")
         if self.fail:
             raise ProviderError("down")
         return History(symbol, period, [Bar("2026-12-17", 1.0), Bar("2026-12-18", 1.1)], self.name)
@@ -342,3 +353,92 @@ def test_build_market_data_rejects_unknown_provider(tmp_path):
     object.__setattr__(s.storage, "data_dir", tmp_path)
     with pytest.raises(ConfigError, match="bloomberg"):
         build_market_data(s)
+
+
+# ---------- unknown symbols do not spend the scarce backup ----------
+
+
+def test_unknown_symbol_does_not_use_the_daily_budget(tmp_path, clock):
+    yf = FakeProvider("yfinance", missing=True)
+    av = FakeProvider("alpha_vantage", uses_budget=True)
+    md, _ = service(tmp_path, clock, [yf, av])
+    with pytest.raises(MarketDataError, match="Check that the symbol is correct"):
+        md.get_quote("ZZZZQ")
+    assert av.calls == 0 and md.budget_status().used == 0
+
+
+def test_a_provider_outage_still_falls_back_to_the_budgeted_one(tmp_path, clock):
+    yf, av = FakeProvider("yfinance", fail=True), FakeProvider("alpha_vantage", uses_budget=True)
+    md, _ = service(tmp_path, clock, [yf, av])
+    assert md.get_quote("AAPL").source == "alpha_vantage" and md.budget_status().used == 1
+
+
+def test_not_found_still_tries_other_free_providers(tmp_path, clock):
+    first, second = FakeProvider("one", missing=True), FakeProvider("two", price=5.0)
+    md, _ = service(tmp_path, clock, [first, second])
+    assert md.get_quote("AAPL").price == 5.0 and second.calls == 1
+
+
+def test_not_found_gives_a_different_message_from_an_outage(tmp_path, clock):
+    md, _ = service(tmp_path, clock, [FakeProvider("yfinance", fail=True)])
+    with pytest.raises(MarketDataError) as exc:
+        md.get_quote("AAPL")
+    assert "Check the symbol, or try again" in str(exc.value)
+
+
+def test_stale_data_beats_not_found(tmp_path, clock):
+    yf = FakeProvider("yfinance")
+    md, _ = service(tmp_path, clock, [yf])
+    md.get_quote("AAPL")
+    clock.advance(7200)
+    yf.missing = True
+    assert md.get_quote("AAPL").stale
+
+
+# ---------- providers tell "no such symbol" apart from "unavailable" ----------
+
+
+def _ticker_raising(exc):
+    class T:
+        @property
+        def fast_info(self):
+            raise exc
+
+    return lambda symbol: T()
+
+
+def test_yfinance_keyerror_means_unknown_symbol():
+    with pytest.raises(SymbolNotFound):
+        YFinanceProvider(_ticker_raising(KeyError("currentTradingPeriod"))).quote("ZZZZQ")
+
+
+def test_yfinance_network_error_is_not_unknown_symbol():
+    with pytest.raises(ProviderError) as exc:
+        YFinanceProvider(_ticker_raising(ConnectionError("boom"))).quote("AAPL")
+    assert not isinstance(exc.value, SymbolNotFound)
+
+
+def test_yfinance_empty_history_means_unknown_symbol():
+    class T:
+        def history(self, period, interval):
+            return pd.DataFrame({"Close": []})
+
+    with pytest.raises(SymbolNotFound):
+        YFinanceProvider(lambda s: T()).history("ZZZZQ", "1M")
+
+
+def test_alpha_vantage_empty_quote_and_error_message_mean_unknown_symbol():
+    empty = AlphaVantageProvider("k", fetch_json=lambda url: {"Global Quote": {}})
+    with pytest.raises(SymbolNotFound):
+        empty.quote("ZZZZQ")
+    bad = {"Error Message": "Invalid API call"}
+    errored = AlphaVantageProvider("k", fetch_json=lambda url: bad)
+    with pytest.raises(SymbolNotFound):
+        errored.history("ZZZZQ", "1M")
+
+
+def test_alpha_vantage_rate_limit_is_an_outage_not_unknown_symbol():
+    limited = AlphaVantageProvider("k", fetch_json=lambda url: {"Information": "limit reached"})
+    with pytest.raises(ProviderError) as exc:
+        limited.quote("AAPL")
+    assert not isinstance(exc.value, SymbolNotFound)

@@ -20,15 +20,17 @@ from src.tools.cache import Cache, CacheEntry
 from src.tools.market_providers import (
     AlphaVantageProvider,
     Provider,
+    SymbolNotFound,
     YFinanceProvider,
 )
 from src.tools.market_types import PERIODS, History, MarketDataError, Quote, source_name
-from src.utils.logging import get_logger, call_context
+from src.utils.logging import call_context, get_logger
 from src.utils.validation import clean_ticker
 
 log = get_logger(__name__)
 
 HISTORY_TTL_SECONDS = 6 * 3600  # daily bars only change once a day
+_NOT_FOUND_MESSAGE = "No market data found for {symbol}. Check that the symbol is correct."
 _GIVE_UP_MESSAGE = (
     "Couldn't get market data for {symbol} right now. Check the symbol, or try again in a bit."
 )
@@ -96,11 +98,19 @@ class MarketData:
                 return restore(fresh.value, _meta(fresh, cached=True, stale=False, notice=None))
 
             problems: list[str] = []
+            not_found = False  # a provider said the symbol does not exist
             for provider in self._providers:
                 name = source_name(provider.name)
                 if not provider.available:
                     log.debug("provider skipped name=%s reason=not_configured", provider.name)
                     continue  # e.g. no API key configured
+                if not_found and provider.uses_budget:
+                    # Don't spend a scarce daily call on a symbol that looks mistyped.
+                    log.info(
+                        "provider skipped name=%s reason=symbol_not_found symbol=%s",
+                        provider.name, symbol,
+                    )
+                    continue
                 if provider.uses_budget and self._budget and not self._budget.try_reserve():
                     log.warning(
                         "provider skipped name=%s reason=daily_limit symbol=%s",
@@ -112,6 +122,7 @@ class MarketData:
                 try:
                     result = fetch(provider)
                 except Exception as exc:
+                    not_found = not_found or isinstance(exc, SymbolNotFound)
                     log.warning(
                         "provider failed name=%s kind=%s symbol=%s duration_ms=%d error=%s",
                         provider.name, kind, symbol, _ms(call_start), _describe(exc),
@@ -138,10 +149,12 @@ class MarketData:
                 )
                 return restore(stale.value, _meta(stale, cached=True, stale=True, notice=note))
             log.error(
-                "market data unavailable kind=%s symbol=%s problems=%d duration_ms=%d",
-                kind, symbol, len(problems), _ms(start),
+                "market data unavailable kind=%s symbol=%s problems=%d not_found=%s "
+                "duration_ms=%d",
+                kind, symbol, len(problems), not_found, _ms(start),
             )
-            raise MarketDataError(_GIVE_UP_MESSAGE.format(symbol=symbol))
+            message = _NOT_FOUND_MESSAGE if not_found else _GIVE_UP_MESSAGE
+            raise MarketDataError(message.format(symbol=symbol))
 
     @staticmethod
     def _log_served(
