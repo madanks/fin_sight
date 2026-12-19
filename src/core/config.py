@@ -68,6 +68,7 @@ class MarketSettings:
     primary_provider: str
     backup_provider: str | None
     cache_ttl_minutes: int
+    alpha_vantage_daily_limit: int
 
 
 @dataclass(frozen=True)
@@ -162,6 +163,7 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
                 primary_provider=market["primary_provider"],
                 backup_provider=market.get("backup_provider"),
                 cache_ttl_minutes=int(market["cache_ttl_minutes"]),
+                alpha_vantage_daily_limit=int(market["alpha_vantage_daily_limit"]),
             ),
             validation=ValidationSettings(int(val["max_query_chars"])),
             storage=StorageSettings(PROJECT_ROOT / storage["data_dir"]),

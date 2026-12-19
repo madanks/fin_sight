@@ -41,6 +41,7 @@ market:
   primary_provider: yfinance
   backup_provider: alpha_vantage
   cache_ttl_minutes: 30
+  alpha_vantage_daily_limit: 25 # free tier allows 25 calls a day; we stop when it is used up
 
 validation:
   max_query_chars: 1000
