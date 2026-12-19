@@ -16,6 +16,12 @@ if str(PROJECT_ROOT) not in sys.path:
 import streamlit as st  # noqa: E402
 
 from src.web_app.components.layout import FAV_PATH, load_styles  # noqa: E402
+from src.web_app.components.onboarding import render_onboarding  # noqa: E402
+from src.web_app.components.profile_picker import (  # noqa: E402
+    current_profile,
+    get_profile_store,
+    onboarding_skipped,
+)
 from src.web_app.components.sidebar import render_sidebar  # noqa: E402
 from src.web_app.pages import PAGES  # noqa: E402
 
@@ -32,6 +38,12 @@ def main() -> None:
     load_styles()
     selected_title = render_sidebar(PAGES)
     page = next(p for p in PAGES if p.TITLE == selected_title)
+
+    # A new user (no profile chosen) answers the onboarding questions first.
+    store = get_profile_store()
+    if current_profile(store) is None and not onboarding_skipped():
+        render_onboarding(store)
+        return
     page.render()
 
 

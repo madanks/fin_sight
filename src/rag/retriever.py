@@ -15,8 +15,11 @@ from src.utils.logging import get_logger
 
 log = get_logger(__name__)
 _EMBED_BATCH = 64
-# If a level filter leaves fewer good passages than this, widen to all levels.
+# If a level preference leaves fewer good passages than this, fill up from all levels.
 MIN_LEVEL_HITS = 2
+# A passage of another level jumps ahead when it scores this much higher than the
+# best passage of the preferred level (e.g. a beginner asks about an advanced topic).
+RELEVANCE_MARGIN = 0.15
 
 
 @dataclass(frozen=True)
@@ -36,6 +39,7 @@ class Source:
 @dataclass(frozen=True)
 class Retrieval:
     hits: list[SearchHit]
+    preferred_level: str | None = None  # level the user was steered to, if any
 
     @property
     def context(self) -> str:
@@ -43,9 +47,14 @@ class Retrieval:
         return "\n\n".join(
             f"[{i}] {h.chunk.title}"
             + (f" - {h.chunk.section}" if h.chunk.section else "")
+            + (" (more advanced)" if self._is_more_advanced(h) else "")
             + f"\n{h.chunk.text}"
             for i, h in enumerate(self.hits, 1)
         )
+
+    def _is_more_advanced(self, hit: SearchHit) -> bool:
+        """True for a non-beginner passage shown to a user steered to beginner content."""
+        return self.preferred_level == "beginner" and hit.chunk.level != "beginner"
 
     def source(self, number: int) -> Source:
         """The source for passage [number] (1-based, as shown to the model)."""
@@ -101,9 +110,12 @@ class Retriever:
         """Find passages for a question.
 
         ``categories`` limits the search (one name or a list). ``level`` makes
-        matching articles of that level come first; if fewer than
-        ``MIN_LEVEL_HITS`` of them are good enough, the search is widened and
-        the other levels fill the remaining slots.
+        passages of that level come first, with two exceptions that use the
+        other levels:
+        - a passage of another level that is far more relevant (by
+          ``RELEVANCE_MARGIN``) is moved to the front, up to half of ``top_k``;
+        - if fewer than ``MIN_LEVEL_HITS`` good passages exist at the level,
+          the remaining slots are filled from the other levels.
         """
         rag = self._settings.rag
         cats = [categories] if isinstance(categories, str) else categories
@@ -113,10 +125,21 @@ class Retriever:
             hits = self._store.query(vector, rag.top_k, cats, lvl)
             return [h for h in hits if h.score >= rag.min_score]
 
-        hits = search(level)
-        if level and len(hits) < MIN_LEVEL_HITS:
-            log.info("Only %d %s passages; widening to all levels", len(hits), level)
-            seen = {h.chunk.id for h in hits}
-            extra = [h for h in search(None) if h.chunk.id not in seen]
-            hits = (hits + extra)[: rag.top_k]
-        return Retrieval(hits)
+        at_level = search(level)
+        if not level:
+            return Retrieval(at_level)
+
+        seen = {h.chunk.id for h in at_level}
+        others = [h for h in search(None) if h.chunk.id not in seen]
+        best = at_level[0].score if at_level else 0.0
+        promoted = [
+            h for h in others if h.chunk.level != level and h.score >= best + RELEVANCE_MARGIN
+        ][: rag.top_k // 2]
+        filler = others if len(at_level) < MIN_LEVEL_HITS else []
+        if promoted or filler:
+            log.info("Level %s: %d promoted, %d filler", level, len(promoted), len(filler))
+        merged: list[SearchHit] = []
+        for h in promoted + at_level + filler:
+            if all(h.chunk.id != m.chunk.id for m in merged):
+                merged.append(h)
+        return Retrieval(merged[: rag.top_k], preferred_level=level)

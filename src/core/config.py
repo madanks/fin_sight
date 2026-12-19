@@ -76,6 +76,11 @@ class ValidationSettings:
 
 
 @dataclass(frozen=True)
+class StorageSettings:
+    data_dir: Path
+
+
+@dataclass(frozen=True)
 class Secrets:
     openai_api_key: str | None = field(default=None, repr=False)
     pinecone_api_key: str | None = field(default=None, repr=False)
@@ -101,6 +106,7 @@ class Settings:
     vector_store: VectorStoreSettings
     market: MarketSettings
     validation: ValidationSettings
+    storage: StorageSettings
     secrets: Secrets
 
 
@@ -119,6 +125,7 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
         emb, rag = _section(raw, "embeddings"), _section(raw, "rag")
         vs, market = _section(raw, "vector_store"), _section(raw, "market")
         val = _section(raw, "validation")
+        storage = _section(raw, "storage")
         pc, fa = vs["pinecone"], vs["numpy"]
 
         settings = Settings(
@@ -157,6 +164,7 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
                 cache_ttl_minutes=int(market["cache_ttl_minutes"]),
             ),
             validation=ValidationSettings(int(val["max_query_chars"])),
+            storage=StorageSettings(PROJECT_ROOT / storage["data_dir"]),
             secrets=Secrets(
                 openai_api_key=env.get("OPENAI_API_KEY") or None,
                 pinecone_api_key=env.get("PINECONE_API_KEY") or None,

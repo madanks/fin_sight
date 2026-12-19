@@ -27,3 +27,6 @@ htmlcov/
 
 # Local vector index (rebuilt from the knowledge base)
 .cache/
+
+# Local app data (user profiles, caches)
+.data/

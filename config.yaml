@@ -44,3 +44,6 @@ market:
 
 validation:
   max_query_chars: 1000
+
+storage:
+  data_dir: .data # local app data (user profiles, later the market cache). Not committed.

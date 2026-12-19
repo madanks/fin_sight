@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from src.core.config import Settings, get_settings
 from src.core.disclaimer import SHORT_DISCLAIMER, TAX_DISCLAIMER, with_disclaimer
 from src.core.llm import LLMClient
+from src.core.profile import Profile, profile_prompt_section
 from src.rag.knowledge import CATEGORIES
 from src.rag.retriever import Retriever, Source
 from src.utils.logging import get_logger
@@ -112,10 +113,17 @@ class QAAgent:
         self._retriever = retriever or Retriever(self._settings, llm=self._llm)
 
     def _messages(
-        self, question: str, context: str, history: list[dict[str, str]]
+        self,
+        question: str,
+        context: str,
+        history: list[dict[str, str]],
+        profile: Profile | None = None,
     ) -> list[dict[str, str]]:
+        system = self.spec.prompt
+        if profile is not None:
+            system = f"{system}\n\n{profile_prompt_section(profile)}"
         return [
-            {"role": "system", "content": self.spec.prompt},
+            {"role": "system", "content": system},
             *history,
             {"role": "user", "content": f"Passages:\n{context}\n\nQuestion: {question}"},
         ]
@@ -125,8 +133,11 @@ class QAAgent:
         question: object,
         history: list[dict[str, str]] | None = None,
         category: str | None = None,
+        profile: Profile | None = None,
     ) -> QAResponse:
         """Answer a question. ``history`` is prior chat turns (role/content).
+
+        ``profile`` (if given) tailors the depth and tone of the answer.
 
         ``category`` can narrow the search to one of this specialist's own
         categories; any other value is ignored.
@@ -139,13 +150,14 @@ class QAAgent:
 
         categories = [category] if category in self.spec.categories else list(self.spec.categories)
         try:
-            retrieval = self._retriever.retrieve(query.text, categories)
+            level = profile.preferred_article_level() if profile else None
+            retrieval = self._retriever.retrieve(query.text, categories, level)
             if not retrieval:
                 log.info("%s: no relevant passages", name)
                 answer = with_disclaimer(self.spec.no_context_answer, self.spec.disclaimer)
                 return QAResponse(answer=answer, agent=name)
             reply = self._llm.complete(
-                self._messages(query.text, retrieval.context, history or [])
+                self._messages(query.text, retrieval.context, history or [], profile)
             )
         except Exception:
             log.exception("%s failed", name)

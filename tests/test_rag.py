@@ -27,7 +27,10 @@ def make_chunk(i, category="taxes", text="some text", level="beginner", section=
 
 
 def test_split_sections_finds_headings_and_intro():
-    body = "Intro text.\n\n## One\nFirst.\n\n### Sub\nStill one.\n\n## Two ##\nSecond.\n\n## Empty\n"
+    body = (
+        "Intro text.\n\n## One\nFirst.\n\n### Sub\nStill one.\n\n"
+        "## Two ##\nSecond.\n\n## Empty\n"
+    )
     assert split_sections(body) == [
         ("", "Intro text."),
         ("One", "First.\n\n### Sub\nStill one."),
@@ -335,3 +338,50 @@ def test_retrieval_cite_returns_section_and_url_only_for_cited_passages():
         (1, "Limits", "https://x.gov"),
     ]
     assert sources[0].label == "Title 2 - Rules"
+
+
+def _mixed_store(tmp_path, beginner_vecs, intermediate_vecs):
+    """Beginner and intermediate chunks with chosen vectors (question 'tax' = [1, 0, 0.01])."""
+    store = NumpyStore(tmp_path)
+    chunks = [make_chunk(i, level="beginner") for i in range(len(beginner_vecs))]
+    chunks += [
+        make_chunk(100 + i, level="intermediate", section="Deep dive")
+        for i in range(len(intermediate_vecs))
+    ]
+    store.upsert(chunks, beginner_vecs + intermediate_vecs)
+    return store
+
+
+def test_far_more_relevant_advanced_passage_is_promoted_for_beginners(tmp_path):
+    # beginner passages are only loosely related (score ~0.6); the advanced one matches well
+    store = _mixed_store(tmp_path, [[0.6, 0.8, 0]] * 3, [[1, 0, 0]])
+    r = Retriever(make_settings(), FakeLLM(), store)
+    result = r.retrieve("tax", level="beginner")
+    assert result.hits[0].chunk.level == "intermediate"  # promoted to the front
+    assert [h.chunk.level for h in result.hits[1:]] == ["beginner"] * 3
+    assert "(more advanced)" in result.context.split("\n\n")[0]
+    assert "(more advanced)" not in result.context.split("\n\n")[1]
+
+
+def test_similar_scores_do_not_promote_the_other_level(tmp_path):
+    store = _mixed_store(tmp_path, [[1, 0, 0]] * 3, [[0.95, 0.05, 0]])  # within the margin
+    r = Retriever(make_settings(), FakeLLM(), store)
+    result = r.retrieve("tax", level="beginner")
+    assert [h.chunk.level for h in result.hits] == ["beginner"] * 3
+
+
+def test_promotion_is_capped_at_half_of_top_k(tmp_path):
+    store = _mixed_store(tmp_path, [[0.6, 0.8, 0]] * 4, [[1, 0, 0]] * 5)
+    settings = make_settings()
+    r = Retriever(settings, FakeLLM(), store)
+    levels = [h.chunk.level for h in r.retrieve("tax", level="beginner").hits]
+    assert len(levels) == settings.rag.top_k
+    assert levels[: settings.rag.top_k // 2] == ["intermediate"] * (settings.rag.top_k // 2)
+    assert "beginner" in levels  # still room for the preferred level
+
+
+def test_no_labels_without_a_beginner_preference(tmp_path):
+    store = _mixed_store(tmp_path, [[0.6, 0.8, 0]], [[1, 0, 0]])
+    r = Retriever(make_settings(), FakeLLM(), store)
+    assert "(more advanced)" not in r.retrieve("tax").context
+    assert r.retrieve("tax").preferred_level is None

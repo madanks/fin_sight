@@ -1,4 +1,4 @@
-"""Sidebar: branding, navigation buttons, and the educational disclaimer."""
+"""Sidebar: branding, profile picker, navigation buttons and the educational disclaimer."""
 
 from collections.abc import Sequence
 from types import ModuleType
@@ -6,6 +6,7 @@ from types import ModuleType
 import streamlit as st
 
 from src.web_app.components.layout import html, logo_html
+from src.web_app.components.profile_picker import get_profile_store, render_profile_picker
 
 SESSION_KEY = "selected_page"
 
@@ -41,7 +42,10 @@ def render_sidebar(pages: Sequence[ModuleType]) -> str:
                 """
             )
 
-        # 2. Navigation: one button per page, the active one is "primary"
+        # 2. Who is using the app (no login: pick a profile or start as a new user)
+        render_profile_picker(get_profile_store())
+
+        # 3. Navigation: one button per page, the active one is "primary"
         html('<div class="fs-side-label">WORKSPACE</div>')
         for page in pages:
             st.button(
@@ -54,7 +58,7 @@ def render_sidebar(pages: Sequence[ModuleType]) -> str:
                 args=(page.TITLE,),
             )
 
-        # 3. Footer with the required educational disclaimer
+        # 4. Footer with the required educational disclaimer
         html(
             """
             <div class="fs-side-footer">

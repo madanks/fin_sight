@@ -44,7 +44,7 @@ flowchart LR
 | Agents | `src/agents/` | Specialists that answer using only their tools and retrieved passages (`qa_agent.py` so far) |
 | Tools | `src/tools/` | Plain Python functions: market data, portfolio math, goal math |
 | RAG | `src/rag/` | Load articles → chunk by section → embed → vector store → retrieve → check citations |
-| Core | `src/core/` | Settings, the OpenAI client (`LLMClient`), disclaimers |
+| Core | `src/core/` | Settings, the OpenAI client (`LLMClient`), disclaimers, user profiles |
 | Utils | `src/utils/` | Input validation, logging |
 | Data | `src/data/` | 67 curated articles, glossary, sample portfolio |
 
@@ -66,10 +66,12 @@ citations or profiles are made once.
 ### Request flow (Q&A example)
 
 ```
-question → validate → embed → vector search (top_k, score ≥ 0.30,
-                                limited to the specialist's categories)
+question → validate → embed → vector search (top 6, score ≥ 0.30,
+                                limited to the specialist's categories,
+                                steered by the user's level)
          → no matches? say so (the model is never called)
-         → LLM answers ONLY from the numbered passages, citing [n]
+         → LLM answers ONLY from the numbered passages, citing [n],
+           with the user's profile added to its prompt
          → check citations → add the specialist's disclaimer
          → answer + the passages it actually cited
 ```
@@ -86,6 +88,32 @@ question → validate → embed → vector search (top_k, score ≥ 0.30,
 
 ---
 
+## User profiles (no login)
+
+There are no accounts. A **sidebar picker** chooses who is using the app: "New
+user" or a saved profile. A new user sees a short **onboarding form** (name,
+level, goals, risk comfort) in place of the page, or can skip it. Profiles are
+saved on the user's own computer in `.data/profiles.db` (SQLite, git-ignored),
+and the chosen profile lives in Streamlit's session state.
+
+A profile changes behavior in two places you can demo:
+
+1. **The prompt.** Every Q&A answer gets a short "About the user" block:
+   level, risk tolerance and goals, plus a style rule (beginners get simple
+   words and examples; intermediate users skip the basics; conservative users
+   get clear downside warnings). The **name is never sent to the model**, and
+   goals are labelled as information, not instructions.
+2. **Retrieval.** Beginners are steered to beginner articles. If an article of
+   another level is much more relevant (score at least 0.15 higher than the
+   best beginner passage, up to half of the 6 results), it is moved to the
+   front and marked "(more advanced)", so a beginner who asks about tax-loss
+   harvesting still reaches the right article. Intermediate users get all
+   levels ranked by relevance, since only 12 of the 67 articles are
+   intermediate.
+
+Two levels (beginner, intermediate) are used on purpose: they match the
+article metadata, and there is no content written for experts.
+
 ## Design decisions
 
 - **One gateway to OpenAI.** All model calls go through `LLMClient` (retries,
@@ -96,9 +124,9 @@ question → validate → embed → vector search (top_k, score ≥ 0.30,
   of guessing.
 - **The model never does math.** Every number comes from a Python tool.
 - **Retrieval can be filtered.** Both stores filter by a list of categories and
-  by level (beginner or intermediate). If a level filter leaves fewer than two
-  good passages, the search widens to all levels and the requested level still
-  comes first.
+  by level (beginner or intermediate). The retriever prefers the user's level,
+  promotes much more relevant passages of the other level, and fills from all
+  levels when fewer than two good passages exist at the preferred level.
 - **A backup vector store.** Pinecone is the main store. If it can't start,
   FinSight switches to a local NumPy index automatically.
 - **Parts are passed in from outside.** Agents receive their settings, LLM
@@ -106,6 +134,10 @@ question → validate → embed → vector search (top_k, score ≥ 0.30,
   APIs.
 - **Settings vs secrets.** Settings that aren't secret live in `config.yaml`;
   API keys live only in `.env`.
+- **Local app data.** Profiles (and later the market cache) live in `.data/`,
+  set by `storage.data_dir` in `config.yaml`. It is never committed.
+- **Chunks follow the article's structure.** Chunking per `##` section makes
+  chunks small, so `top_k` is 6 rather than 4.
 - _(More added as each phase lands.)_
 
 ## Rate limits and caching
@@ -173,7 +205,8 @@ pytest -q
 ruff check .
 ```
 
-Tests use fake OpenAI and vector store clients, so they need no API keys.
+Tests use fake OpenAI and vector store clients, so they need no API keys. The
+sidebar and onboarding form are tested with Streamlit's built-in app tester.
 
 ---
 
@@ -186,8 +219,9 @@ Tests use fake OpenAI and vector store clients, so they need no API keys.
 | RAG pipeline (chunker, Pinecone/NumPy, retriever) | ✅ Done |
 | Section-level chunks and citations | ✅ Done |
 | Finance Q&A and Tax Education specialists (`QAAgent`) | ✅ Done |
-| User profiles and onboarding | ⬜ Next |
-| Market data tool and Markets tab | ⬜ |
+| User profiles: store, sidebar picker, onboarding form | ✅ Done |
+| Profile used in prompts and in level-based retrieval | ✅ Done |
+| Market data tool and Markets tab | ⬜ Next |
 | Router and Assistant tab | ⬜ |
 | Portfolio specialist and approval step | ⬜ |
 | Goals specialist | ⬜ Stretch |
