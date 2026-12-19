@@ -22,8 +22,8 @@ for the user to approve it.
 ```mermaid
 flowchart LR
     U([User · Streamlit]) --> R[Router]
-    R --> QA[Finance Q&A<br/>RAG specialist]
-    R --> TX[Tax Education<br/>RAG specialist]
+    R --> QA[Finance Q&A<br/>QAAgent · finance spec]
+    R --> TX[Tax Education<br/>QAAgent · tax spec]
     R --> MK[Market specialist]
     R --> PF[Portfolio specialist]
     R --> GL[Goals specialist]
@@ -41,21 +41,48 @@ flowchart LR
 |-------|--------|----------------|
 | UI | `src/web_app/` | Streamlit app: Assistant, Portfolio, Markets and Goals tabs |
 | Workflow | `src/workflow/` | Router, running several agents for two-part questions, approval step |
-| Agents | `src/agents/` | Specialists that answer using only their tools and retrieved passages |
+| Agents | `src/agents/` | Specialists that answer using only their tools and retrieved passages (`qa_agent.py` so far) |
 | Tools | `src/tools/` | Plain Python functions: market data, portfolio math, goal math |
-| RAG | `src/rag/` | Load articles → chunk → embed → vector store → retrieve with citations |
+| RAG | `src/rag/` | Load articles → chunk by section → embed → vector store → retrieve → check citations |
 | Core | `src/core/` | Settings, the OpenAI client (`LLMClient`), disclaimers |
 | Utils | `src/utils/` | Input validation, logging |
 | Data | `src/data/` | 67 curated articles, glossary, sample portfolio |
 
+### Finance Q&A and Tax Education: one class, two specialists
+
+Finance Q&A and Tax Education are **the same `QAAgent` class built twice**
+(`src/agents/qa_agent.py`). A small `QASpec` is the only difference:
+
+| | Finance Q&A (`finance_qa()`) | Tax Education (`tax_education()`) |
+|---|---|---|
+| Knowledge base | 7 non-tax categories | `taxes` only |
+| Prompt | Plain-language finance rules | Same rules, plus: never tell users how to file or reduce their own tax; say that limits change yearly and vary by state |
+| Disclaimer | Educational only, not financial advice | Adds "not tax advice, check with a qualified tax professional" |
+| When nothing matches | Suggests finance topics | Suggests general tax topics and a tax professional |
+
+A new specialist of this kind is just another spec, so fixes to retrieval,
+citations or profiles are made once.
+
 ### Request flow (Q&A example)
 
 ```
-question → validate → embed → vector search (top 4, score ≥ 0.30)
+question → validate → embed → vector search (top_k, score ≥ 0.30,
+                                limited to the specialist's categories)
          → no matches? say so (the model is never called)
          → LLM answers ONLY from the numbered passages, citing [n]
-         → add disclaimer → answer + sources
+         → check citations → add the specialist's disclaimer
+         → answer + the passages it actually cited
 ```
+
+### Citations
+
+- Every passage shown to the model is numbered and labelled with its article
+  title and section, like `[2] How a 401(k) Works - Contribution limits`.
+- After the model answers, each `[n]` is checked against the passages it was
+  given. A number it never saw is removed from the text.
+- Sources are only the passages the answer cites, shown as title, section and
+  the origin URL kept in the article's metadata. Nothing is cited that the
+  model did not see.
 
 ---
 
@@ -68,6 +95,10 @@ question → validate → embed → vector search (top 4, score ≥ 0.30)
   passages or tool results. If nothing relevant is found, they say so instead
   of guessing.
 - **The model never does math.** Every number comes from a Python tool.
+- **Retrieval can be filtered.** Both stores filter by a list of categories and
+  by level (beginner or intermediate). If a level filter leaves fewer than two
+  good passages, the search widens to all levels and the requested level still
+  comes first.
 - **A backup vector store.** Pinecone is the main store. If it can't start,
   FinSight switches to a local NumPy index automatically.
 - **Parts are passed in from outside.** Agents receive their settings, LLM
@@ -89,7 +120,8 @@ yfinance first, Alpha Vantage as backup, every quote cached on disk with a
 
 67 curated Markdown articles from public sources (investor.gov, irs.gov, etc.).
 Each article's metadata header holds its title, category, level (beginner or
-intermediate) and the source URL.
+intermediate) and the source URL. Articles are split into chunks one `##`
+section at a time, so a chunk never spans two headings (397 chunks in total).
 
 | Category | Articles |
 |----------|---------:|
@@ -124,7 +156,7 @@ cp .env.example .env   # then fill in your keys
 ### Build the knowledge index (one time)
 
 ```bash
-python scripts/build_index.py
+python scripts/build_index.py     # re-run after changing articles or chunking
 python scripts/build_index.py --query "What is an ETF?"   # test search
 ```
 
@@ -152,9 +184,9 @@ Tests use fake OpenAI and vector store clients, so they need no API keys.
 | Config, logging, validation, `LLMClient` | ✅ Done |
 | Knowledge base (67 articles) | ✅ Done |
 | RAG pipeline (chunker, Pinecone/NumPy, retriever) | ✅ Done |
-| Finance Q&A agent | ✅ Done |
-| Section-level citations, Tax Education specialist | ⬜ Next |
-| User profiles and onboarding | ⬜ |
+| Section-level chunks and citations | ✅ Done |
+| Finance Q&A and Tax Education specialists (`QAAgent`) | ✅ Done |
+| User profiles and onboarding | ⬜ Next |
 | Market data tool and Markets tab | ⬜ |
 | Router and Assistant tab | ⬜ |
 | Portfolio specialist and approval step | ⬜ |
