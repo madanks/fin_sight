@@ -1,0 +1,194 @@
+"""Quotes and price history that survive rate limits and outages.
+
+Order of attempts for every request:
+1. a fresh cache entry (no provider is called);
+2. each provider in turn (Alpha Vantage only while its daily budget lasts);
+3. an old cache entry, clearly marked as out of date;
+4. otherwise a clear, user-safe error.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import replace
+from typing import Any
+
+from src.core.config import ConfigError, Settings, get_settings
+from src.tools.budget import BudgetStatus, CallBudget
+from src.tools.cache import Cache, CacheEntry
+from src.tools.market_providers import (
+    AlphaVantageProvider,
+    Provider,
+    YFinanceProvider,
+)
+from src.tools.market_types import PERIODS, History, MarketDataError, Quote, source_name
+from src.utils.logging import get_logger, call_context
+from src.utils.validation import clean_ticker
+
+log = get_logger(__name__)
+
+HISTORY_TTL_SECONDS = 6 * 3600  # daily bars only change once a day
+_GIVE_UP_MESSAGE = (
+    "Couldn't get market data for {symbol} right now. Check the symbol, or try again in a bit."
+)
+
+
+class MarketData:
+    def __init__(
+        self,
+        providers: Sequence[Provider],
+        cache: Cache,
+        budget: CallBudget | None = None,
+        history_ttl_seconds: float = HISTORY_TTL_SECONDS,
+    ):
+        self._providers = list(providers)
+        self._cache = cache
+        self._budget = budget
+        self._history_ttl = history_ttl_seconds
+
+    def budget_status(self) -> BudgetStatus | None:
+        return self._budget.status() if self._budget else None
+
+    def get_quote(self, symbol: object) -> Quote:
+        """Latest price for a ticker. Raises ValidationError or MarketDataError."""
+        sym = clean_ticker(symbol)
+        return self._get(
+            sym,
+            kind="quote",
+            key=f"quote:{sym}",
+            ttl=None,
+            fetch=lambda p: p.quote(sym),
+            restore=lambda core, meta: Quote(**core, **meta),
+        )
+
+    def get_history(self, symbol: object, period: str = "1Y") -> History:
+        """Daily closing prices for 1M, 6M, 1Y or 5Y (5Y is weekly)."""
+        sym = clean_ticker(symbol)
+        period = str(period).upper()
+        if period not in PERIODS:
+            raise MarketDataError(f"Choose a period: {', '.join(PERIODS)}.")
+        return self._get(
+            sym,
+            kind=f"history/{period}",
+            key=f"history:{sym}:{period}",
+            ttl=self._history_ttl,
+            fetch=lambda p: p.history(sym, period),
+            restore=lambda core, meta: History.from_core(core, **meta),
+        )
+
+    def _get(
+        self,
+        symbol: str,
+        kind: str,
+        key: str,
+        ttl: float | None,
+        fetch: Callable[[Provider], Any],
+        restore: Callable[..., Any],
+    ) -> Any:
+        with call_context():
+            start = time.perf_counter()
+            log.debug("market request kind=%s symbol=%s", kind, symbol)
+            fresh = self._cache.get_fresh(key, ttl)
+            if fresh:
+                source = fresh.value["source"]
+                self._log_served(kind, symbol, source, "cache", fresh.age_seconds, start)
+                return restore(fresh.value, _meta(fresh, cached=True, stale=False, notice=None))
+
+            problems: list[str] = []
+            for provider in self._providers:
+                name = source_name(provider.name)
+                if not provider.available:
+                    log.debug("provider skipped name=%s reason=not_configured", provider.name)
+                    continue  # e.g. no API key configured
+                if provider.uses_budget and self._budget and not self._budget.try_reserve():
+                    log.warning(
+                        "provider skipped name=%s reason=daily_limit symbol=%s",
+                        provider.name, symbol,
+                    )
+                    problems.append(f"{name}'s daily limit is used up.")
+                    continue
+                call_start = time.perf_counter()
+                try:
+                    result = fetch(provider)
+                except Exception as exc:
+                    log.warning(
+                        "provider failed name=%s kind=%s symbol=%s duration_ms=%d error=%s",
+                        provider.name, kind, symbol, _ms(call_start), _describe(exc),
+                    )
+                    problems.append(f"{name} was unavailable.")
+                    continue
+                log.debug(
+                    "provider ok name=%s kind=%s symbol=%s duration_ms=%d",
+                    provider.name, kind, symbol, _ms(call_start),
+                )
+                entry = self._cache.set(key, result.core())
+                note = " ".join(problems + ([f"Used {name} instead."] if problems else []))
+                self._log_served(
+                    kind, symbol, provider.name, "live", 0, start, fallback=bool(problems)
+                )
+                return replace(result, fetched_at=entry.fetched_at, notice=note or None)
+
+            stale = self._cache.get_stale(key)
+            if stale:
+                note = " ".join(problems + ["Showing the last saved data."])
+                log.warning(
+                    "serving stale data kind=%s symbol=%s age_s=%d problems=%d",
+                    kind, symbol, stale.age_seconds, len(problems),
+                )
+                return restore(stale.value, _meta(stale, cached=True, stale=True, notice=note))
+            log.error(
+                "market data unavailable kind=%s symbol=%s problems=%d duration_ms=%d",
+                kind, symbol, len(problems), _ms(start),
+            )
+            raise MarketDataError(_GIVE_UP_MESSAGE.format(symbol=symbol))
+
+    @staticmethod
+    def _log_served(
+        kind: str, symbol: str, source: str, origin: str, age_s: float, start: float,
+        fallback: bool = False,
+    ) -> None:
+        log.info(
+            "market served kind=%s symbol=%s source=%s origin=%s age_s=%d fallback=%s "
+            "duration_ms=%d",
+            kind, symbol, source, origin, age_s, fallback, _ms(start),
+        )
+
+
+def _ms(start: float) -> int:
+    return int((time.perf_counter() - start) * 1000)
+
+
+def _meta(entry: CacheEntry, cached: bool, stale: bool, notice: str | None) -> dict:
+    return {
+        "fetched_at": entry.fetched_at,
+        "age_seconds": entry.age_seconds,
+        "cached": cached,
+        "stale": stale,
+        "notice": notice,
+    }
+
+
+def _describe(exc: Exception) -> str:
+    """A log-safe description (provider errors can carry URLs with API keys)."""
+    return str(exc) if exc.__class__.__name__ == "ProviderError" else type(exc).__name__
+
+
+def build_market_data(
+    settings: Settings | None = None, clock: Callable[[], float] = time.time
+) -> MarketData:
+    """The real thing: configured providers, on-disk cache and Alpha Vantage budget."""
+    settings = settings or get_settings()
+    makers: dict[str, Callable[[], Provider]] = {
+        "yfinance": YFinanceProvider,
+        "alpha_vantage": lambda: AlphaVantageProvider.from_settings(settings),
+    }
+    names = [settings.market.primary_provider, settings.market.backup_provider]
+    providers = []
+    for name in filter(None, names):
+        if name not in makers:
+            raise ConfigError(f"Unknown market data provider: {name}")
+        providers.append(makers[name]())
+    return MarketData(
+        providers, Cache.from_settings(settings), CallBudget.alpha_vantage(settings)
+    )
