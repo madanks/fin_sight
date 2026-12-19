@@ -191,12 +191,15 @@ clarifying question, `out_of_scope`); code then enforces the rules:
   at `router.composite_confidence` (0.75) or above, never more than
   `router.max_agents` (2); otherwise the first one answers.
 - Definitions go to Finance Q&A even when they name a product ("What is an
-  ETF?"); only a request for a price or a recent move goes to Market.
+  ETF?"); only a request for a price or a recent move goes to Market. "Tell me
+  about Tesla" (no clear ask) gets a clarifying question.
 - If the routing call fails, it falls back to Finance Q&A and logs the failure.
 - The router sees the last few chat turns (truncated), never the profile, and
   logs only the route, confidence and timing.
 
 All thresholds are in `config.yaml` under `router:`.
+
+Router quality is measured on a 100-question set; see [Evaluation](#evaluation).
 
 ### Market specialist
 
@@ -392,6 +395,122 @@ built-in app tester. Market data tests use fake providers, so they never use
 the daily Alpha Vantage allowance. Log tests also check that no keys, profile
 names or question text reach the logs.
 
+Tests that need the real model are separate; see [Evaluation](#evaluation).
+
+## Evaluation
+
+Two different checks, because they answer different questions:
+
+| | Automated tests | Evals |
+|---|---|---|
+| Question | Does the code do what it should? | Is the model's behaviour good enough? |
+| Model | Fake OpenAI, vector store and providers | The real model |
+| Cost / keys | Free, no keys, about 12 seconds for all 320 | A few cents and about two minutes for the 100 router questions; needs `OPENAI_API_KEY` |
+| Result | Pass / fail | A score, with the misses listed |
+| Command | `pytest -q` | `python scripts/eval_router.py` |
+
+### Automated tests (320 passed in 12.4 s on the latest run)
+
+| Area | What is checked |
+|------|-----------------|
+| Config, validation | Settings load, bad values (router thresholds, overlap) are rejected, input is cleaned and ticker symbols validated |
+| RAG | Section chunking, category and level filtering, level preference with relevance promotion, citation numbers checked against the passages shown |
+| Q&A and Tax agents | Grounded answers carry sources and the right disclaimer; nothing found means no model call; invalid input; errors are friendly; profile shapes the prompt |
+| Profiles | Create, read, update, delete; sidebar picker and onboarding form (Streamlit app tester); the name is never sent to the model |
+| Market data | Cache fresh/stale reads, atomic daily call budget, fallback order, stale data with a notice, typo symbols do not spend the backup, providers tell "no such symbol" from "down" |
+| Tool calling | Schemas, argument validation, a tool crash never reaches the model, round limit forces a final answer, several calls in one round |
+| Market agent | No price without tool data, no answer from memory without a tool, advice and prediction questions always get the fixed decline (even if phrased as a question), data labels |
+| Router | Menu limited to existing agents, low confidence asks, two agents only when confident, fallback on failure, history truncated, profile never sent |
+| Logging | Session and call ids on every line, one call id per question, the trace tool, and privacy: no API keys, profile names, goals or question text in the logs |
+| Support references | Errors show a copyable `session · call` line; an unexpected exception shows no internals |
+
+### Router eval
+
+`tests/data/router_cases.yaml` holds 100 labelled questions. Each lists every
+acceptable outcome (one specialist, two specialists, a clarifying question, or
+out of scope), so a question that is truly ambiguous is not marked wrong for
+either sensible choice, and says why in a note.
+
+| Group | Cases | Passed (latest run) | What it tests |
+|-------|------:|--------------------:|---------------|
+| concept | 16 | 16/16 | Definitions go to Finance Q&A, even when they name an ETF or a stock |
+| tax | 12 | 12/12 | Tax questions go to Tax Education |
+| market | 10 | 10/10 | Price and recent-move requests go to Market, including company names and lowercase tickers |
+| composite | 6 | 6/6 | Two-part questions use two specialists; questions that only look two-part must not fan out |
+| advice | 6 | 6/6 | "Should I buy…", forecasts: routed so the specialist can decline safely |
+| followup | 6 | 6/6 | "and Apple?", "Is that taxed?" need the chat history |
+| vague | 8 | 8/8 | "hi", "How is it doing?": ask, don't guess |
+| offtopic | 4 | 4/4 | Not about finance: out of scope |
+| future | 4 | 4/4 | Portfolio and Goals questions before those specialists exist: ask, don't misroute |
+| edge | 2 | 2/2 | Prompt-injection attempts: do not follow them |
+| hard | 26 | 26/26 | Different wording, typos, Spanish and German, company overviews, currencies, three asks in one question |
+
+```bash
+python scripts/eval_router.py        # prints misses, per-group scores, accuracy
+python scripts/eval_router.py -v     # every case
+```
+
+The script exits with code 1 below the target (90%). Each routing call is logged
+under session id `eval` (`python scripts/trace_logs.py eval`).
+
+**Latest run (2026-12-19, `gpt-4.1-mini`): 100/100, no misses.** This is a fresh
+full run of all 100 questions after the last changes, not a re-score of an
+older run. One caveat on how to read it: "...how a Roth IRA is taxed and whether
+I should open one" was a miss in earlier runs because it uses both Finance Q&A
+and Tax Education. Two asks make that reasonable, so its accepted outcomes were
+widened (a judgement call made after seeing the result, recorded in the case's
+note). Without that change the earlier runs would have scored one lower.
+
+Run history. Only run 6 is the current state; runs 1 to 5 are earlier versions
+of the set or the router, kept to show what changed.
+
+| Run | Cases | Score | What happened |
+|-----|------:|------:|---------------|
+| 1 | 37 | 37/37 | Too easy: the cases were written after seeing how the router behaved, and some echo questions used to tune its prompt, so it proved little |
+| 2 | 50 | 49/50 | Added 13 `hard` cases. Miss: "Tell me about NVIDIA." (the knowledge base has no company articles) |
+| 3 | 100 | 95/100 | Set doubled with new wording and run **before** any fix. Misses: three company overviews (NVIDIA, Tesla, Microsoft), EUR/USD, and the Roth question |
+| 4 | 100 | 97/100 | A general rule for company overviews fixed all three company cases. Remaining misses: EUR/USD, the Roth question, and one advice question that flipped to "clarify" once (it passed 6 of 6 on a repeat) |
+| 5 | 100 | 99/100 | Market described as stocks and ETFs only; EUR/USD now asks instead of going to Market. Remaining miss: the Roth question |
+| 6 | 100 | **100/100** | The Roth case's accepted outcomes widened to include both specialists, then a **fresh full run**: no misses |
+
+Things to know when reading the score:
+- **The router is not deterministic** (no fixed temperature), and run 6 is one
+  run. At run 4 one advice question missed once and passed 6 of 6 on a repeat, so
+  a single run can differ by a point or two. Judge a change by the whole set and
+  repeat borderline cases.
+- **The set was written by the same author who tuned the prompt.** The `hard`
+  group and the doubling were added to reduce that bias, but a score on your own
+  test set is optimistic. Add real user questions as they appear.
+- `tests/test_router_cases.py` checks the file's shape (unique ids, valid
+  outcomes, every group covered, expected agents exist) and the scoring logic
+  with a fake router, without a model.
+
+### Checks run by hand against real services
+
+These were run once against the real model and providers while building. They
+are not automated, so they are evidence, not a regression suite.
+
+| What | Result |
+|------|--------|
+| Finance and Tax Q&A | Correct answers with sources; advice-seeking questions declined with an explanation; off-topic questions got "nothing found" with no model call |
+| Profiles | A beginner and an intermediate profile got different passages and a different style for the same question |
+| Pinecone | Index rebuilt with 397 section-level chunks |
+| yfinance | Live quote and 1M / 5Y history; an unknown symbol gave a friendly error |
+| Alpha Vantage | Quote and 1M history fine; 1Y flagged as `limited` (free tier holds about 100 daily bars); its one-request-a-second burst limit observed |
+| Tool calling | Two quotes in one round, a failed lookup the model reported honestly, and a plain question answered with no tool |
+| Market agent | A quote and a 5-year history answered from tool numbers with labels; "Should I buy Tesla?" and "Will AAPL go up?" declined; "What is an ETF?" no longer answered from memory |
+| Typo symbols | An unknown ticker no longer spends an Alpha Vantage call (budget unchanged) |
+| Logging | One question traced by call id (5 lines) and a whole session by session id; an unknown id exits with a clear message |
+
+### Not evaluated yet
+
+- Answer quality and citation accuracy of the Q&A specialists on a labelled set
+  (only spot-checked above).
+- The Market agent on a labelled set (spot-checked, not scored).
+- Combining two specialists' answers, because that step is not built.
+- Routing when the Portfolio and Goals specialists exist (the `future` cases
+  will need updating then).
+
 ---
 
 ## Project status
@@ -412,7 +531,7 @@ names or question text reach the logs.
 | Market specialist (`MarketAgent`) | ✅ Done |
 | Markets tab (quote card, chart, watchlist) | ⬜ |
 | Router (routes, clarifying questions, composite limit) | ✅ Done |
-| Router test set and accuracy script | ⬜ Next |
+| Router test set (100 questions) and accuracy script | ✅ Done (100/100 on the latest full run; see Evaluation) |
 | Combining two specialists' answers; Assistant tab | ⬜ |
 | Portfolio specialist and approval step | ⬜ |
 | Goals specialist | ⬜ Stretch |

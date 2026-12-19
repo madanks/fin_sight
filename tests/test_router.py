@@ -139,6 +139,16 @@ def test_etf_definitions_are_steered_to_finance_qa_in_the_prompt():
     assert "even when they mention a product like an ETF" in build_prompt(("finance_qa",), 2)
 
 
+def test_company_overviews_are_steered_to_a_clarifying_question():
+    text = build_prompt(("finance_qa", "market"), 2)
+    assert "no company profiles" in text and "current price, how it has moved" in text
+
+
+def test_market_is_described_as_stocks_and_etfs_only():
+    text = build_prompt(("market",), 2)
+    assert "stocks and ETFs only" in text and "exchange rates, crypto or commodities" in text
+
+
 def test_prompt_tells_the_model_to_ask_when_a_reference_is_unnamed():
     assert "unnamed" in build_prompt(("market",), 2)
 

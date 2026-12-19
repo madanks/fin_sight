@@ -40,8 +40,9 @@ AGENT_DESCRIPTIONS: dict[str, str] = {
         "accounts (401(k), IRA, Roth, HSA, 529), tax-loss harvesting."
     ),
     "market": (
-        "Live market data: the current price of a named stock, ETF or company, or how its "
-        "price has moved over a period (1 month to 5 years)."
+        "Live market data for stocks and ETFs only: the current price of a named stock or "
+        "ETF, or how its price has moved over a period (1 month to 5 years). It does not cover "
+        "currencies, exchange rates, crypto or commodities."
     ),
     "portfolio": "Analysis of the user's own portfolio and holdings, and edits to it.",
     "goals": "Savings goals: projections and how much to save toward a target.",
@@ -106,6 +107,12 @@ Rules:
   conversation does not say what it is must get a clarifying question, never a guess.
 - Questions asking for advice ("should I buy...") or forecasts go to the specialist whose
   topic they name (market for a named ticker, otherwise finance_qa); they decline safely.
+- A request to "tell me about" or explain what a company does, with no ask for its price or
+  how its price has moved, is not covered by any specialist (there are no company profiles).
+  Return no agents and ask whether they want its current price, how it has moved, or a
+  finance concept explained.
+- Prices for currencies, exchange rates, crypto and commodities are not available. Return no
+  agents and a clarifying question that says prices are available for stocks and ETFs.
 - If the request is too vague to route (a bare greeting, "help", "tell me more" with no
   context), return no agents and one short clarifying question.
 - If it is not about personal finance or investing at all, return no agents and set
