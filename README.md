@@ -515,26 +515,38 @@ are not automated, so they are evidence, not a regression suite.
 
 ## Project status
 
-| Area | Status |
-|------|--------|
-| Config, logging, validation, `LLMClient` | ✅ Done |
-| Knowledge base (67 articles) | ✅ Done |
-| RAG pipeline (chunker, Pinecone/NumPy, retriever) | ✅ Done |
-| Section-level chunks and citations | ✅ Done |
-| Finance Q&A and Tax Education specialists (`QAAgent`) | ✅ Done |
-| User profiles: store, sidebar picker, onboarding form | ✅ Done |
-| Profile used in prompts and in level-based retrieval | ✅ Done |
-| Market data tool: cache, daily call budget, yfinance + Alpha Vantage | ✅ Done |
-| Logging with session and call ids, trace tool, support references | ✅ Done |
-| Tool calling in `LLMClient` (tool registry, safe executor, round limit) | ✅ Done |
-| Market tools for the model (quote, price history) | ✅ Done |
-| Market specialist (`MarketAgent`) | ✅ Done |
-| Markets tab (quote card, chart, watchlist) | ⬜ |
-| Router (routes, clarifying questions, composite limit) | ✅ Done |
-| Router test set (100 questions) and accuracy script | ✅ Done (100/100 on the latest full run; see Evaluation) |
-| Combining two specialists' answers; Assistant tab | ⬜ |
-| Portfolio specialist and approval step | ⬜ |
-| Goals specialist | ⬜ Stretch |
+✅ = done, ⬜ = not done. Rows are in build order: each item depends only on the
+ones above it, so working top to bottom never needs something that is not built
+yet. The order is a recommendation: rows 17 and 18 can swap, because the Markets
+tab has all its backend already.
+
+| # | Area | Status |
+|--:|------|--------|
+| 1 | Config, logging, validation, `LLMClient` | ✅ Done |
+| 2 | Knowledge base (67 articles) | ✅ Done |
+| 3 | RAG pipeline (chunker, Pinecone/NumPy, retriever) | ✅ Done |
+| 4 | Section-level chunks and citations | ✅ Done |
+| 5 | Finance Q&A and Tax Education specialists (`QAAgent`) | ✅ Done |
+| 6 | User profiles: store, sidebar picker, onboarding form | ✅ Done |
+| 7 | Profile used in prompts and in level-based retrieval | ✅ Done |
+| 8 | Market data tool: cache, daily call budget, yfinance + Alpha Vantage | ✅ Done |
+| 9 | Logging with session and call ids, trace tool, support references | ✅ Done |
+| 10 | Tool calling in `LLMClient` (tool registry, safe executor, round limit) | ✅ Done |
+| 11 | Market tools for the model (quote, price history) | ✅ Done |
+| 12 | Market specialist (`MarketAgent`) | ✅ Done |
+| 13 | Router (routes, clarifying questions, composite limit) | ✅ Done |
+| 14 | Router test set (100 questions) and accuracy script (100/100 on the latest full run; see Evaluation) | ✅ Done |
+| 15 | Combining two specialists' answers (orchestrator): run the router, run one or two specialists, combine, share one call id | ⬜ Next |
+| 16 | Guardrails: one shared layer for input and output checks. Partly there today, spread across agents (ticker and query validation, no price without tool data, fixed advice and prediction declines, citation checks) | ⬜ Partly done |
+| 17 | UI integration: AI Assistant tab (chat, agent label, sources, starter questions) | ⬜ Not started |
+| 18 | UI integration: Markets tab (quote card, price chart, watchlist) | ⬜ Not started |
+| 19 | Portfolio specialist and approval step (Approve / Reject before anything is saved) | ⬜ Not started |
+| 20 | UI integration: Portfolio tab with dashboard (holdings, allocation, warnings, approval card) | ⬜ Not started |
+| 21 | Goals specialist | ⬜ Stretch |
+| 22 | UI integration: Financial Goals tab (form, projection chart, saved goals) | ⬜ Not started |
+| 23 | Cost optimization (LLM token and call costs; token counts are already logged per call) | ⬜ Not started |
+| 24 | MCP integration | ⬜ Not started |
+| 25 | Safety review: disclaimers on every screen, advice-refusal checks across all tabs. Partly there: input validation, fixed advice and prediction declines, no secrets or question text in logs | ⬜ Partly done |
 
 ---
 
