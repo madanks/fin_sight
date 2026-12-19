@@ -136,6 +136,7 @@ class QAAgent:
         history: list[dict[str, str]] | None = None,
         category: str | None = None,
         profile: Profile | None = None,
+        call_id: str | None = None,
     ) -> QAResponse:
         """Answer a question. ``history`` is prior chat turns (role/content).
 
@@ -149,7 +150,8 @@ class QAAgent:
         retrieval, the model call and citation checks; the session id (set by
         the app) ties it to the rest of the user's session.
         """
-        with call_context(new=True) as call_id:
+        # An orchestrator passes its own call id so a routed question traces as one call.
+        with call_context(call_id, new=call_id is None) as call_id:
             start = time.perf_counter()
             response = replace(
                 self._answer(question, history, category, profile), call_id=call_id

@@ -14,43 +14,60 @@ answer cites its sources and is labelled as education, not advice.
 
 ## Architecture
 
-FinSight uses a **router + specialists** design. A router reads each request
-and sends it to one or more specialist agents. Each specialist has its own
-tools. Anything that would save data (add a holding, save a goal) first pauses
-for the user to approve it.
+FinSight uses a **router + specialists** design. Every question enters through
+one **orchestrator**, which asks the router who should answer, runs one or two
+specialists, and returns a single response. Each specialist has its own tools.
+Anything that would save data (add a holding, save a goal) first pauses for the
+user to approve it.
 
 ```mermaid
 flowchart LR
-    U([User · Streamlit]) --> R[Router]
-    P[(Profile store · SQLite<br/>level, goals, risk)] -. shapes prompts and retrieval .-> R
-    R --> QA[Finance Q&A<br/>QAAgent · finance spec]
-    R --> TX[Tax Education<br/>QAAgent · tax spec]
-    R --> MK[Market specialist]
-    R --> PF[Portfolio specialist]
-    R --> GL[Goals specialist]
-    QA & TX --> KB[(Knowledge base<br/>Pinecone / NumPy)]
-    MK --> MD[MarketData tool]
-    MD --> C[(Cache · SQLite<br/>fresh + stale)]
-    MD --> YF[yfinance]
-    YF -. backup .-> AV[Alpha Vantage<br/>25 calls/day]
-    AV --- B[(Daily call budget)]
-    PF --> OK{Human OK?}
+    U(["User · Streamlit tabs"]) --> G["Guardrails<br/>input and output checks"]:::planned
+    G --> O["Orchestrator<br/>one call id per question"]:::built
+    O --> R["Router<br/>agents · confidence · clarify"]:::built
+    R -->|"clarify or out of scope"| RESP
+    R -->|"one specialist, or two in parallel"| QA["Finance Q&A<br/>QAAgent · finance spec"]:::built
+    R --> TX["Tax Education<br/>QAAgent · tax spec"]:::built
+    R --> MK["Market specialist<br/>MarketAgent"]:::built
+    R --> PF["Portfolio specialist"]:::planned
+    R --> GL["Goals specialist"]:::planned
+
+    P[("Profile store · SQLite<br/>level, risk")]:::built -. "shapes prompts and retrieval<br/>(the router never sees it)" .-> QA
+
+    QA & TX --> KB[("Knowledge base<br/>Pinecone / NumPy")]:::built
+    MK --> MT["Market tools<br/>quote · price history"]:::built
+    MT --> MD["MarketData"]:::built
+    MD --> C[("Cache · SQLite<br/>fresh + stale")]:::built
+    MD --> YF["yfinance"]:::built
+    YF -. backup .-> AV["Alpha Vantage<br/>25 calls/day"]:::built
+    AV --- B[("Daily call budget")]:::built
+    PF --> OK{"Human OK?"}:::planned
     GL --> OK
-    OK --> DB[(Portfolio & goals data)]
-    QA & TX & MK & PF & GL --> S[Answer + citations + disclaimer<br/>+ call id reference]
-    LOG[(Logs · session id + call id<br/>.data/logs/finsight.log)] -. traces every step .- R
+    OK --> DB[("Portfolio and goals data")]:::planned
+
+    QA & TX & MK & PF & GL --> SY["Synthesis<br/>one answer passes through,<br/>two are combined"]:::built
+    SY --> RESP["Response<br/>answer · agent labels · sources<br/>data notes · disclaimer · call id"]:::built
+    RESP --> U
+
+    LOG[("Logs · session id + call id<br/>.data/logs/finsight.log")]:::built -. traces every step .- O
+
+    classDef built fill:#e8f5e9,stroke:#4caf50,color:#1b3a1d
+    classDef planned fill:#fff7e6,stroke:#d9a441,color:#4a3510,stroke-dasharray:4 3
 ```
 
-Built so far: the Q&A and Tax specialists, user profiles, the market data tool
-(with its cache and call budget) and the logging and support references. The
-router, the other specialists and the approval step are still to come.
+Green boxes are built; dashed amber boxes are still to come (see
+[Project status](#project-status)). The orchestrator connects the router and the
+specialists, gives a routed question one call id, and combines two answers.
+Guardrails, the Portfolio and Goals specialists and the approval step are still
+to come, and the Streamlit tabs are placeholders until their UI integration rows
+are done.
 
 ### Layers
 
 | Layer | Folder | Responsibility |
 |-------|--------|----------------|
 | UI | `src/web_app/` | Streamlit app: Assistant, Portfolio, Markets and Goals tabs, sidebar, support references |
-| Workflow | `src/workflow/` | Router (`router.py`), running several agents for two-part questions, approval step |
+| Workflow | `src/workflow/` | Orchestrator (`orchestrator.py`), router (`router.py`), router evaluation (`router_eval.py`), later the approval step |
 | Agents | `src/agents/` | Specialists that answer using only their tools and retrieved passages (`qa_agent.py`, `market_agent.py` so far) |
 | Tools | `src/tools/` | Plain Python functions: market data (quotes, history, cache, call budget), later portfolio math and goal math |
 | RAG | `src/rag/` | Load articles → chunk by section → embed → vector store → retrieve → check citations |
@@ -176,6 +193,39 @@ tools instead of guessing. Code: `src/core/tooling.py` and
   call, so the UI can show which tools were used.
 - Every tool call is logged under the caller's call id (`tool call name=…
   ok=… duration_ms=…`). Argument values are DEBUG only; output is capped.
+
+### Orchestrator
+
+`Orchestrator.answer(question, history, profile)` (`src/workflow/orchestrator.py`)
+is the one entry point the UI will call. It never raises and returns one
+`Response` type whichever specialist answered. `build_orchestrator()` wires the
+real Finance Q&A, Tax Education and Market specialists (the two Q&A ones share
+one retriever).
+
+- **One call id per question.** The router, every specialist, their tools and
+  the combining step log under it, including the worker threads, so
+  `trace_logs.py <id>` shows the whole question.
+- **Clarify and out of scope** come straight from the router: no specialist and
+  no extra model call.
+- **One specialist:** its answer passes through unchanged (no extra model call).
+- **Two specialists** run in parallel, each in a copy of the logging context.
+  Their answers are combined in **one** model call, then checked in code:
+  - a dollar figure or percentage that neither answer contained is rejected;
+  - a citation number that was not in the originals is rejected;
+  - every part that had figures or citations must still show at least one, so
+    the combined text cannot silently drop a whole part;
+  - on any rejection, or if the call fails, the two answers are joined under
+    their labels instead (`synthesis="fallback"`).
+- **Citations:** passages are renumbered so two answers never share a `[1]`;
+  only passages the final text cites are returned.
+- **Disclaimers:** each specialist's own line is removed and one set is added
+  (the stricter tax or market line replaces the general one).
+- **If one of two specialists fails,** the other's answer is returned with a
+  note saying which part could not be answered; if all fail, a friendly error.
+
+The `Response` carries the answer, `kind` (answer, clarify, out_of_scope,
+error), agent labels, each specialist's own answer (`parts`), sources, data
+notes, `grounded`, `synthesis` (`llm` or `fallback`) and the call id.
 
 ### Router
 
@@ -405,11 +455,11 @@ Two different checks, because they answer different questions:
 |---|---|---|
 | Question | Does the code do what it should? | Is the model's behaviour good enough? |
 | Model | Fake OpenAI, vector store and providers | The real model |
-| Cost / keys | Free, no keys, about 12 seconds for all 320 | A few cents and about two minutes for the 100 router questions; needs `OPENAI_API_KEY` |
+| Cost / keys | Free, no keys, about 11 seconds for all 353 | A few cents and about two minutes for the 100 router questions; needs `OPENAI_API_KEY` |
 | Result | Pass / fail | A score, with the misses listed |
 | Command | `pytest -q` | `python scripts/eval_router.py` |
 
-### Automated tests (320 passed in 12.4 s on the latest run)
+### Automated tests (353 passed in 10.7 s on the latest run)
 
 | Area | What is checked |
 |------|-----------------|
@@ -500,6 +550,7 @@ are not automated, so they are evidence, not a regression suite.
 | Tool calling | Two quotes in one round, a failed lookup the model reported honestly, and a plain question answered with no tool |
 | Market agent | A quote and a 5-year history answered from tool numbers with labels; "Should I buy Tesla?" and "Will AAPL go up?" declined; "What is an ETF?" no longer answered from memory |
 | Typo symbols | An unknown ticker no longer spends an Alpha Vantage call (budget unchanged) |
+| Orchestrator | Single, two-part, clarify and out-of-scope questions on the real model, Pinecone and yfinance. A fan-out question traced end to end under one call id across router, both specialists (in parallel worker threads) and the combine step. Two-part questions: 15 of 15 combined answers accepted by the checks (3 questions x 5 runs). Two real faults found and fixed this way (see below) |
 | Logging | One question traced by call id (5 lines) and a whole session by session id; an unknown id exits with a clear message |
 
 ### Not evaluated yet
@@ -507,7 +558,12 @@ are not automated, so they are evidence, not a regression suite.
 - Answer quality and citation accuracy of the Q&A specialists on a labelled set
   (only spot-checked above).
 - The Market agent on a labelled set (spot-checked, not scored).
-- Combining two specialists' answers, because that step is not built.
+- Combining two specialists' answers: only spot-checked (about 30 live runs of 3
+  two-part questions). There is no labelled set, so how often the merged text is
+  faithful and complete is not measured. Two faults the live runs exposed are
+  now covered by tests: the citation check read only the first number in a
+  marker like `[4, 5]`, and once the combined answer dropped the whole Market
+  part ("no information on Tesla") before the per-part check existed.
 - Routing when the Portfolio and Goals specialists exist (the `future` cases
   will need updating then).
 
@@ -536,7 +592,7 @@ tab has all its backend already.
 | 12 | Market specialist (`MarketAgent`) | ✅ Done |
 | 13 | Router (routes, clarifying questions, composite limit) | ✅ Done |
 | 14 | Router test set (100 questions) and accuracy script (100/100 on the latest full run; see Evaluation) | ✅ Done |
-| 15 | Combining two specialists' answers (orchestrator): run the router, run one or two specialists, combine, share one call id | ⬜ Next |
+| 15 | Combining two specialists' answers (orchestrator): run the router, run one or two specialists, combine, share one call id | ✅ Done |
 | 16 | Guardrails: one shared layer for input and output checks. Partly there today, spread across agents (ticker and query validation, no price without tool data, fixed advice and prediction declines, citation checks) | ⬜ Partly done |
 | 17 | UI integration: AI Assistant tab (chat, agent label, sources, starter questions) | ⬜ Not started |
 | 18 | UI integration: Markets tab (quote card, price chart, watchlist) | ⬜ Not started |

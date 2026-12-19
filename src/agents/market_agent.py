@@ -122,9 +122,14 @@ class MarketAgent:
         question: object,
         history: list[dict[str, str]] | None = None,
         profile: Profile | None = None,
+        call_id: str | None = None,
     ) -> MarketResponse:
-        """Answer a market question. Every question is its own call with a new call id."""
-        with call_context(new=True) as call_id:
+        """Answer a market question.
+
+        Every question is its own call with a new call id, unless an orchestrator passes
+        its own so that a routed question traces as one call.
+        """
+        with call_context(call_id, new=call_id is None) as call_id:
             start = time.perf_counter()
             response = replace(self._answer(question, history, profile), call_id=call_id)
             log.info(

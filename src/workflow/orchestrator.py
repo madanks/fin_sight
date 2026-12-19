@@ -1,0 +1,373 @@
+"""Orchestrator: the one entry point that turns a question into a single response.
+
+    question -> router -> one specialist, or two in parallel -> (combine) -> Response
+
+- Every question gets ONE call id. The router, each specialist, their tools and the combining
+  step all log under it, so ``scripts/trace_logs.py <id>`` shows the whole question.
+- Clarifying questions and out-of-scope replies come straight from the router; no specialist
+  runs and no extra model call is made.
+- One specialist: its answer passes through untouched (no extra model call).
+- Two specialists run in parallel (each in a copy of the current logging context, so the ids
+  carry over to the worker threads). Their answers are combined in ONE model call, then
+  checked in code. If the combined text invents a figure or a citation, or the call fails,
+  the answers are joined deterministically instead.
+- If one of two specialists fails, the other's answer is returned with a note.
+- Passage numbers are renumbered so two cited answers never share a [1].
+"""
+
+from __future__ import annotations
+
+import contextvars
+import re
+import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field, replace
+from typing import Any
+
+from src.agents.market_agent import MarketAgent
+from src.agents.qa_agent import FINANCE_QA, TAX_EDUCATION, QAAgent
+from src.core.config import Settings, get_settings
+from src.core.disclaimer import (
+    MARKET_DISCLAIMER,
+    SHORT_DISCLAIMER,
+    strip_disclaimers,
+    with_disclaimer,
+)
+from src.core.llm import LLMClient
+from src.core.profile import Profile, profile_prompt_section
+from src.rag.citations import check_citations, renumber_citations
+from src.rag.retriever import Retriever, Source
+from src.utils.logging import call_context, get_logger
+from src.workflow.router import Route, Router
+
+log = get_logger(__name__)
+
+ERROR_ANSWER = "Sorry, something went wrong while answering. Please try again in a moment."
+
+COMBINE_PROMPT = """You combine two answers, written by different FinSight specialists, into
+one answer to the user's question.
+
+Rules:
+- Use only what the two answers say. Add no facts, no numbers and no advice.
+- Keep every number exactly as written, and keep citation markers like [1] attached to the
+  claims they support. Never invent a marker.
+- Keep wording about how fresh or delayed a price is.
+- Write one flowing answer: no repeated introductions, and do not mention specialists or that
+  answers were combined. Short paragraphs, one per topic, are fine.
+- Do not add disclaimers; they are added afterwards."""
+
+# A dollar figure or a percentage: these must never appear in a combined answer unless an
+# original answer already had them.
+_FIGURE = re.compile(r"\$\s?\d[\d,]*(?:\.\d+)?|\d+(?:\.\d+)?\s?%")
+
+
+@dataclass(frozen=True)
+class AgentAnswer:
+    """One specialist's contribution, in a shape shared by every specialist."""
+
+    agent: str
+    label: str
+    answer: str
+    sources: list[Source] = field(default_factory=list)
+    data_notes: list[str] = field(default_factory=list)
+    grounded: bool = False
+    error: str | None = None
+    duration_ms: int = 0
+
+
+@dataclass(frozen=True)
+class Response:
+    answer: str
+    kind: str = "answer"  # answer | clarify | out_of_scope | error
+    agents: tuple[str, ...] = ()
+    labels: tuple[str, ...] = ()  # display names, for the agent label on each answer
+    parts: tuple[AgentAnswer, ...] = ()  # each specialist's own answer
+    sources: list[Source] = field(default_factory=list)  # only passages the answer cites
+    data_notes: list[str] = field(default_factory=list)  # source and age of each price
+    grounded: bool = False
+    error: str | None = None
+    synthesis: str | None = None  # "llm" or "fallback" when two answers were combined
+    confidence: float = 0.0
+    call_id: str = ""
+
+
+Runner = Callable[[str, "list[dict[str, str]] | None", "Profile | None", str], AgentAnswer]
+
+
+@dataclass(frozen=True)
+class Specialist:
+    label: str
+    disclaimer: str
+    run: Runner
+
+
+def qa_specialist(name: str, label: str, agent: QAAgent) -> Specialist:
+    def run(question, history, profile, call_id):
+        res = agent.answer(question, history, profile=profile, call_id=call_id)
+        return AgentAnswer(
+            name, label, res.answer, list(res.sources), [], res.grounded, res.error
+        )
+
+    return Specialist(label, agent.spec.disclaimer, run)
+
+
+def market_specialist(agent: MarketAgent) -> Specialist:
+    def run(question, history, profile, call_id):
+        res = agent.answer(question, history, profile, call_id=call_id)
+        return AgentAnswer(
+            "market", "Market", res.answer, [], list(res.data_notes), res.grounded, res.error
+        )
+
+    return Specialist("Market", MARKET_DISCLAIMER, run)
+
+
+class Orchestrator:
+    def __init__(
+        self,
+        specialists: dict[str, Specialist],
+        settings: Settings | None = None,
+        llm: LLMClient | None = None,
+        router: Router | None = None,
+    ):
+        if not specialists:
+            raise ValueError("The orchestrator needs at least one specialist.")
+        self._settings = settings or get_settings()
+        self._llm = llm or LLMClient(self._settings)
+        self._specialists = specialists
+        self._router = router or Router(self._settings, self._llm, enabled=tuple(specialists))
+
+    def answer(
+        self,
+        question: object,
+        history: list[dict[str, str]] | None = None,
+        profile: Profile | None = None,
+    ) -> Response:
+        """Answer one question. Never raises; every question gets one new call id."""
+        with call_context(new=True) as call_id:
+            start = time.perf_counter()
+            log.info(
+                "question received chars=%d turns=%d profile=%s",
+                len(question) if isinstance(question, str) else 0,
+                len(history or []), profile.id if profile else "none",
+            )
+            try:
+                response = self._answer(question, history, profile, call_id)
+            except Exception:
+                log.exception("orchestrator failed")
+                response = Response(ERROR_ANSWER, kind="error", error=ERROR_ANSWER)
+            response = replace(response, call_id=call_id)
+            log.info(
+                "answered kind=%s agents=%s grounded=%s sources=%d synthesis=%s error=%s "
+                "duration_ms=%d",
+                response.kind, ",".join(response.agents) or "-", response.grounded,
+                len(response.sources), response.synthesis or "-", bool(response.error),
+                (time.perf_counter() - start) * 1000,
+            )
+            return response
+
+    # ---- steps ----
+
+    def _answer(self, question, history, profile, call_id) -> Response:
+        route = self._router.route(question, history)
+        if route.kind != "agents":
+            return Response(
+                route.message or "", kind=route.kind, confidence=route.confidence
+            )
+        names = tuple(a for a in route.agents if a in self._specialists)
+        if not names:  # the router only offers existing specialists, so this is a safety net
+            log.warning("route named no available specialist agents=%s", route.agents)
+            return Response(ERROR_ANSWER, kind="error", error=ERROR_ANSWER)
+
+        parts = self._run(names, str(question), history, profile, call_id)
+        usable = [p for p in parts if not p.error]
+        if not usable:
+            return Response(
+                ERROR_ANSWER, kind="error", agents=names, parts=tuple(parts),
+                error=parts[0].error or ERROR_ANSWER, confidence=route.confidence,
+            )
+        if len(parts) == 1:
+            return self._single(parts[0], route)
+        return self._combine(str(question), parts, usable, profile, route)
+
+    def _run(self, names, question, history, profile, call_id) -> list[AgentAnswer]:
+        if len(names) == 1:
+            return [self._run_one(names[0], question, history, profile, call_id)]
+        log.info("fan out agents=%s", ",".join(names))
+        # Each worker thread needs its own copy of the logging context (session, call id).
+        with ThreadPoolExecutor(max_workers=len(names)) as pool:
+            futures = [
+                pool.submit(
+                    contextvars.copy_context().run,
+                    self._run_one, name, question, history, profile, call_id,
+                )
+                for name in names
+            ]
+            return [f.result() for f in futures]
+
+    def _run_one(self, name, question, history, profile, call_id) -> AgentAnswer:
+        spec = self._specialists[name]
+        start = time.perf_counter()
+        try:
+            result = spec.run(question, history, profile, call_id)
+        except Exception:
+            log.exception("specialist crashed agent=%s", name)
+            result = AgentAnswer(name, spec.label, ERROR_ANSWER, error=ERROR_ANSWER)
+        result = replace(result, duration_ms=int((time.perf_counter() - start) * 1000))
+        log.info(
+            "specialist done agent=%s ok=%s grounded=%s sources=%d duration_ms=%d",
+            name, not result.error, result.grounded, len(result.sources), result.duration_ms,
+        )
+        return result
+
+    @staticmethod
+    def _single(part: AgentAnswer, route: Route) -> Response:
+        return Response(
+            part.answer, agents=(part.agent,), labels=(part.label,), parts=(part,),
+            sources=part.sources, data_notes=part.data_notes, grounded=part.grounded,
+            confidence=route.confidence,
+        )
+
+    def _combine(self, question, parts, usable, profile, route) -> Response:
+        agents = tuple(p.agent for p in parts)
+        labels = tuple(p.label for p in parts)
+        base = dict(
+            agents=agents, labels=labels, parts=tuple(parts), confidence=route.confidence
+        )
+        notes = [n for p in usable for n in p.data_notes]
+        grounded = any(p.grounded for p in usable)
+
+        if len(usable) == 1:  # the other specialist failed: answer what we can, say what is missing
+            ok = usable[0]
+            missed = ", ".join(p.label for p in parts if p.error)
+            text = f"{ok.answer.rstrip()}\n\n*I couldn't answer the {missed} part right now.*"
+            log.warning("one specialist failed; returning the other agent=%s", ok.agent)
+            return Response(
+                text, sources=ok.sources, data_notes=notes, grounded=grounded,
+                synthesis=None, **base,
+            )
+
+        numbered, sources = _renumber(usable)
+        bodies = [
+            replace(p, answer=strip_disclaimers(numbered[i])) for i, p in enumerate(usable)
+        ]
+        body, how = self._merge(question, bodies, sources, profile)
+        body, cited = check_citations(body, len(sources))
+        final_sources = [replace(sources[n - 1], number=n) for n in cited]
+        text = _with_disclaimers(body, [self._specialists[p.agent].disclaimer for p in usable])
+        return Response(
+            text, sources=final_sources, data_notes=notes, grounded=grounded,
+            synthesis=how, **base,
+        )
+
+    def _merge(self, question, bodies, sources, profile) -> tuple[str, str]:
+        """Combine two answer bodies: one model call, checked; otherwise a plain join."""
+        joined = _join(bodies)
+        system = COMBINE_PROMPT
+        if profile is not None:
+            system = f"{system}\n\n{profile_prompt_section(profile)}"
+        user = f"Question: {question}\n\n" + "\n\n".join(
+            f"Answer {chr(65 + i)} ({b.label}):\n{b.answer}" for i, b in enumerate(bodies)
+        )
+        try:
+            merged = self._llm.complete(
+                [{"role": "system", "content": system}, {"role": "user", "content": user}]
+            ).strip()
+        except Exception:
+            log.exception("combining failed; joining the answers instead")
+            return joined, "fallback"
+        problem = _check_merge(merged, bodies, len(sources))
+        if problem:
+            log.warning("combined answer rejected reason=%s; joining the answers instead", problem)
+            return joined, "fallback"
+        return merged, "llm"
+
+
+def _renumber(parts: list[AgentAnswer]) -> tuple[list[str], list[Source]]:
+    """Give the cited passages of all parts one numbering: 1, 2, 3, ..."""
+    texts: list[str] = []
+    sources: list[Source] = []
+    for part in parts:
+        mapping = {s.number: len(sources) + i + 1 for i, s in enumerate(part.sources)}
+        sources.extend(part.sources)
+        texts.append(renumber_citations(part.answer, mapping))
+    return texts, sources
+
+
+def _join(bodies: list[AgentAnswer]) -> str:
+    """The safe combination: each answer under its label, unchanged."""
+    return "\n\n".join(f"**{b.label}**\n{b.answer.strip()}" for b in bodies)
+
+
+def _check_merge(merged: str, bodies: list[AgentAnswer], passages: int) -> str | None:
+    """Why a combined answer must be rejected, or None if it is acceptable."""
+    if not merged:
+        return "empty"
+    source_text = " ".join(b.answer for b in bodies)
+    known = {_norm(m) for m in _FIGURE.findall(source_text)}
+    new = {_norm(m) for m in _FIGURE.findall(merged)} - known
+    if new:
+        return "new_figures"
+    _, cited = check_citations(merged, passages)
+    original = {n for b in bodies for n in _marker_numbers(b.answer)}
+    if set(_marker_numbers(merged)) - original:
+        return "invented_citation"
+    if original and not cited:
+        return "dropped_citations"
+    # Every part must still be represented: a part that had figures or citations must keep
+    # at least one of them, so the combined answer cannot silently drop a whole part.
+    merged_figures = {_norm(m) for m in _FIGURE.findall(merged)}
+    merged_markers = set(_marker_numbers(merged))
+    for body in bodies:
+        figures = {_norm(m) for m in _FIGURE.findall(body.answer)}
+        markers = set(_marker_numbers(body.answer))
+        if (figures and not figures & merged_figures) or (markers and not markers & merged_markers):
+            return f"dropped_part:{body.agent}"
+    return None
+
+
+def _marker_numbers(text: str) -> list[int]:
+    """Every number inside [n] / [n, m] citation markers."""
+    return [
+        int(n)
+        for group in re.findall(r"\[(\d+(?:\s*,\s*\d+)*)\]", text)
+        for n in re.split(r"\s*,\s*", group)
+    ]
+
+
+def _norm(figure: str) -> str:
+    return re.sub(r"[\s,]", "", figure)
+
+
+def _with_disclaimers(body: str, disclaimers: list[str]) -> str:
+    """One set of disclaimers; the general one is dropped when a stricter one is present."""
+    unique = list(dict.fromkeys(disclaimers))
+    if len(unique) > 1 and SHORT_DISCLAIMER in unique:
+        unique.remove(SHORT_DISCLAIMER)
+    for disclaimer in unique:
+        body = with_disclaimer(body, disclaimer)
+    return body
+
+
+def build_orchestrator(
+    settings: Settings | None = None,
+    llm: LLMClient | None = None,
+    market: Any = None,
+) -> Orchestrator:
+    """The real thing: both Q&A specialists sharing one retriever, plus Market."""
+    settings = settings or get_settings()
+    llm = llm or LLMClient(settings)
+    retriever = Retriever(settings, llm=llm)
+    specialists = {
+        "finance_qa": qa_specialist(
+            "finance_qa", "Finance Q&A",
+            QAAgent(FINANCE_QA, settings, llm=llm, retriever=retriever),
+        ),
+        "tax_education": qa_specialist(
+            "tax_education", "Tax Education",
+            QAAgent(TAX_EDUCATION, settings, llm=llm, retriever=retriever),
+        ),
+        "market": market_specialist(MarketAgent(settings, llm=llm, market=market)),
+    }
+    return Orchestrator(specialists, settings, llm)
+

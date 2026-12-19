@@ -42,3 +42,21 @@ def check_citations(answer: str, passage_count: int) -> tuple[str, list[int]]:
             ",".join(map(str, removed)), passage_count,
         )
     return cleaned, cited
+
+
+def renumber_citations(text: str, mapping: dict[int, int]) -> str:
+    """Rewrite [n] markers with new numbers. Numbers not in ``mapping`` are dropped.
+
+    Used when two answers are combined and their passages get one shared numbering.
+    A marker left with no known number disappears, like in ``check_citations``.
+    """
+
+    def fix(match: re.Match[str]) -> str:
+        numbers = [int(n) for n in re.split(r"\s*,\s*", match.group(1))]
+        new = [mapping[n] for n in numbers if n in mapping]
+        if not new:
+            return ""
+        lead = match.group(0)[: match.group(0).index("[")]
+        return f"{lead}[{', '.join(map(str, dict.fromkeys(new)))}]"
+
+    return _CITATION_RE.sub(fix, text)

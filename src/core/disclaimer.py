@@ -25,3 +25,13 @@ def with_disclaimer(answer: str, disclaimer: str = SHORT_DISCLAIMER) -> str:
     if disclaimer in answer:
         return answer
     return f"{answer.rstrip()}\n\n*{disclaimer}*"
+
+
+KNOWN_DISCLAIMERS = (SHORT_DISCLAIMER, TAX_DISCLAIMER, MARKET_DISCLAIMER)
+
+
+def strip_disclaimers(answer: str) -> str:
+    """Remove the standard disclaimer lines that ``with_disclaimer`` added."""
+    for disclaimer in KNOWN_DISCLAIMERS:
+        answer = answer.replace(f"\n\n*{disclaimer}*", "").replace(f"*{disclaimer}*", "")
+    return answer.rstrip()
