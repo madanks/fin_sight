@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from src.core.config import Settings, get_settings
 from src.core.llm import LLMClient
 from src.rag.chunker import chunk_articles
+from src.rag.citations import check_citations
 from src.rag.knowledge import load_articles
 from src.rag.vector_store import SearchHit, VectorStore, build_vector_store
 from src.utils.logging import get_logger
@@ -20,8 +21,16 @@ MIN_LEVEL_HITS = 2
 
 @dataclass(frozen=True)
 class Source:
+    """One cited passage: the article title, its section and its origin URL."""
+
     title: str
     url: str
+    section: str = ""
+    number: int = 0  # the [n] the model used for this passage
+
+    @property
+    def label(self) -> str:
+        return f"{self.title} - {self.section}" if self.section else self.title
 
 
 @dataclass(frozen=True)
@@ -32,16 +41,21 @@ class Retrieval:
     def context(self) -> str:
         """Numbered passages ready to paste into a prompt."""
         return "\n\n".join(
-            f"[{i}] {h.chunk.title}\n{h.chunk.text}" for i, h in enumerate(self.hits, 1)
+            f"[{i}] {h.chunk.title}"
+            + (f" - {h.chunk.section}" if h.chunk.section else "")
+            + f"\n{h.chunk.text}"
+            for i, h in enumerate(self.hits, 1)
         )
 
-    @property
-    def sources(self) -> list[Source]:
-        """One entry per article, in rank order."""
-        seen: dict[str, Source] = {}
-        for h in self.hits:
-            seen.setdefault(h.chunk.article_id, Source(h.chunk.title, h.chunk.source_url))
-        return list(seen.values())
+    def source(self, number: int) -> Source:
+        """The source for passage [number] (1-based, as shown to the model)."""
+        c = self.hits[number - 1].chunk
+        return Source(c.title, c.source_url, c.section, number)
+
+    def cite(self, answer: str) -> tuple[str, list[Source]]:
+        """Clean an answer's [n] markers and return only the passages it cites."""
+        cleaned, numbers = check_citations(answer, len(self.hits))
+        return cleaned, [self.source(n) for n in numbers]
 
     def __bool__(self) -> bool:
         return bool(self.hits)

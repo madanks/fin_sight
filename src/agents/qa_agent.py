@@ -90,6 +90,7 @@ class QAAgent:
             log.exception("Q&A agent failed")
             return QAResponse(answer=ERROR_ANSWER, error=ERROR_ANSWER)
 
-        return QAResponse(
-            answer=with_disclaimer(reply), sources=retrieval.sources, grounded=True
-        )
+        answer, sources = retrieval.cite(reply)
+        if not sources:
+            log.warning("Answer cited no retrieved passage")
+        return QAResponse(answer=with_disclaimer(answer), sources=sources, grounded=True)

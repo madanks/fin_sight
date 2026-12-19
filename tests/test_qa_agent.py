@@ -36,11 +36,11 @@ def make_agent(hits, reply="A Roth IRA uses after-tax money [1]."):
 
 
 def test_grounded_answer_has_sources_and_disclaimer():
-    agent, llm, _ = make_agent([hit(), hit()])
+    agent, llm, _ = make_agent([hit(), hit("ira-limits", "IRA limits")])
     res = agent.answer("What is a Roth IRA?")
     assert res.grounded and res.error is None
     assert SHORT_DISCLAIMER in res.answer
-    assert [s.title for s in res.sources] == ["Roth IRA basics"]  # deduped
+    assert [(s.number, s.title) for s in res.sources] == [(1, "Roth IRA basics")]  # only [1] cited
     prompt = llm.complete.call_args.args[0][-1]["content"]
     assert "[1] Roth IRA basics" in prompt and "What is a Roth IRA?" in prompt
 
@@ -78,3 +78,16 @@ def test_category_forwarded_to_retriever():
     agent, _, retriever = make_agent([hit()])
     agent.answer("What is a Roth IRA?", category="retirement")
     retriever.retrieve.assert_called_once_with("What is a Roth IRA?", "retirement")
+
+
+def test_invented_citations_are_removed_and_not_listed():
+    agent, _, _ = make_agent([hit()], reply="Roth uses after-tax money [1][4].")
+    res = agent.answer("What is a Roth IRA?")
+    assert "[4]" not in res.answer and "[1]" in res.answer
+    assert [s.number for s in res.sources] == [1]
+
+
+def test_answer_without_citations_lists_no_sources():
+    agent, _, _ = make_agent([hit()], reply="Roth uses after-tax money.")
+    res = agent.answer("What is a Roth IRA?")
+    assert res.grounded and res.sources == []

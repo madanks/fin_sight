@@ -5,10 +5,11 @@ import pytest
 import yaml
 
 from src.core.config import CONFIG_PATH, ConfigError, build_settings
+from src.rag.citations import check_citations
 from src.rag.chunker import Chunk, chunk_article, split_sections, split_text
 from src.rag.knowledge import Article, load_articles
-from src.rag.retriever import Retriever
-from src.rag.vector_store import NumpyStore, PineconeStore, build_vector_store
+from src.rag.retriever import Retrieval, Retriever
+from src.rag.vector_store import NumpyStore, PineconeStore, SearchHit, build_vector_store
 
 
 def make_settings(**env):
@@ -245,8 +246,10 @@ def test_retriever_end_to_end(tmp_path):
     result = r.retrieve("how are capital gains tax handled", categories="taxes")
     assert result and all(h.chunk.category == "taxes" for h in result.hits)
     assert result.context.startswith("[1] ")
-    assert all(s.url.startswith("https://") for s in result.sources)
-    assert len({s.url for s in result.sources}) == len(result.sources)
+    cleaned, sources = result.cite("Taxes work like this [1][2].")
+    assert [s.number for s in sources] == [1, 2]
+    assert all(s.url.startswith("https://") for s in sources)
+    assert "[1][2]" in cleaned
 
 
 def test_retriever_drops_hits_below_min_score(tmp_path):
@@ -296,3 +299,39 @@ def test_retriever_without_level_does_not_filter(tmp_path):
     store = _level_store(tmp_path, ["beginner", "intermediate"])
     r = Retriever(make_settings(), FakeLLM(), store)
     assert len(r.retrieve("tax").hits) == 2
+
+
+# ---------- citations ----------
+
+
+def test_check_citations_keeps_valid_and_orders_by_first_use():
+    text, cited = check_citations("B [2] then A [1] and again [2].", 3)
+    assert text == "B [2] then A [1] and again [2]." and cited == [2, 1]
+
+
+def test_check_citations_removes_numbers_the_model_never_saw():
+    text, cited = check_citations("Fact [7]. Other [1, 9] and [0].", 2)
+    assert text == "Fact. Other [1] and." and cited == [1]
+
+
+def test_check_citations_handles_comma_groups_and_no_citations():
+    assert check_citations("See [1,2].", 2) == ("See [1, 2].", [1, 2])
+    assert check_citations("No markers here.", 4) == ("No markers here.", [])
+    assert check_citations("Anything [1]", 0) == ("Anything", [])
+
+
+def test_retrieval_cite_returns_section_and_url_only_for_cited_passages():
+    hits = [
+        SearchHit(make_chunk(0, section="Limits"), 0.9),
+        SearchHit(make_chunk(1), 0.8),
+        SearchHit(make_chunk(2, section="Rules"), 0.7),
+    ]
+    r = Retrieval(hits)
+    assert "[1] Title 0 - Limits\n" in r.context and "[2] Title 1\n" in r.context
+    cleaned, sources = r.cite("Yes [3], and [1], never [5].")
+    assert cleaned == "Yes [3], and [1], never."
+    assert [(s.number, s.section, s.url) for s in sources] == [
+        (3, "Rules", "https://x.gov"),
+        (1, "Limits", "https://x.gov"),
+    ]
+    assert sources[0].label == "Title 2 - Rules"
