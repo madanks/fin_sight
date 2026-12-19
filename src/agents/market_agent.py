@@ -25,6 +25,12 @@ from dataclasses import dataclass, field, replace
 
 from src.core.config import Settings, get_settings
 from src.core.disclaimer import MARKET_DISCLAIMER, with_disclaimer
+from src.core.guardrails import (
+    ADVICE_DECLINE,
+    PREDICTION_DECLINE,
+    is_advice_request,
+    is_prediction_request,
+)
 from src.core.llm import LLMClient
 from src.core.profile import Profile, profile_prompt_section
 from src.core.tooling import ToolRegistry, ToolResult
@@ -63,28 +69,15 @@ NO_DATA_ANSWER = (
 ERROR_ANSWER = "Sorry, something went wrong while looking that up. Please try again in a moment."
 
 # Fixed replies for a turn where no tool was called and the model did not just ask a question.
-DECLINE_ADVICE = (
-    "I can't tell you whether to buy, sell or hold anything. I can show you a stock or ETF's "
-    "latest price and how it has moved, which may help you think it through. "
-    "Give me a ticker and I'll look it up."
-)
-DECLINE_PREDICTION = (
-    "I can't predict where a price will go, and past moves don't show future results. "
-    "I can show you the latest price and how it has moved over time. "
-    "Give me a ticker and I'll look it up."
-)
+# Advice and prediction declines are shared with every other part of the app.
+DECLINE_ADVICE = ADVICE_DECLINE
+DECLINE_PREDICTION = PREDICTION_DECLINE
 DECLINE_GENERIC = (
     "I only cover stock and ETF prices and how they have moved. Other finance topics are "
     "covered by FinSight's Q&A assistant. Give me a ticker and I'll look up its latest price."
 )
 
 MAX_QUESTION_CHARS = 250
-_ADVICE_WORDS = re.compile(
-    r"\b(should i|buy|sell|hold|worth buying|good (buy|investment)|invest in)\b", re.I
-)
-_PREDICTION_WORDS = re.compile(
-    r"\b(will|going to|predict|forecast|tomorrow|next (week|month|year)|go (up|down))\b", re.I
-)
 
 # A dollar figure such as "$337.76" or "$ 1,200".
 _PRICE_CLAIM = re.compile(r"\$\s?\d")
@@ -206,9 +199,9 @@ def _without_tools(question: str, reply: str) -> str:
     Advice and prediction questions always get the fixed decline, even if the model's reply
     looks like a question: "Tesla is a great buy, don't you think?" must not get through.
     """
-    if _ADVICE_WORDS.search(question):
+    if is_advice_request(question):
         kind, text = "advice", DECLINE_ADVICE
-    elif _PREDICTION_WORDS.search(question):
+    elif is_prediction_request(question):
         kind, text = "prediction", DECLINE_PREDICTION
     elif is_clarifying_question(reply):
         log.info("no tool called agent=%s; kept clarifying question", NAME)

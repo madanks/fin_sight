@@ -28,6 +28,7 @@ from typing import Any
 from src.agents.market_agent import MarketAgent
 from src.agents.qa_agent import FINANCE_QA, TAX_EDUCATION, QAAgent
 from src.core.config import Settings, get_settings
+from src.core import guardrails
 from src.core.disclaimer import (
     MARKET_DISCLAIMER,
     SHORT_DISCLAIMER,
@@ -79,7 +80,7 @@ class AgentAnswer:
 @dataclass(frozen=True)
 class Response:
     answer: str
-    kind: str = "answer"  # answer | clarify | out_of_scope | error
+    kind: str = "answer"  # answer | clarify | out_of_scope | declined | error
     agents: tuple[str, ...] = ()
     labels: tuple[str, ...] = ()  # display names, for the agent label on each answer
     parts: tuple[AgentAnswer, ...] = ()  # each specialist's own answer
@@ -88,6 +89,8 @@ class Response:
     grounded: bool = False
     error: str | None = None
     synthesis: str | None = None  # "llm" or "fallback" when two answers were combined
+    rule: str | None = None  # the guardrail that fired when kind == "declined"
+    warnings: tuple[str, ...] = ()  # e.g. "ungrounded:market": a part had no data behind it
     confidence: float = 0.0
     call_id: str = ""
 
@@ -156,19 +159,44 @@ class Orchestrator:
             except Exception:
                 log.exception("orchestrator failed")
                 response = Response(ERROR_ANSWER, kind="error", error=ERROR_ANSWER)
+            response = self._finish(response)
             response = replace(response, call_id=call_id)
             log.info(
                 "answered kind=%s agents=%s grounded=%s sources=%d synthesis=%s error=%s "
-                "duration_ms=%d",
+                "rule=%s duration_ms=%d",
                 response.kind, ",".join(response.agents) or "-", response.grounded,
                 len(response.sources), response.synthesis or "-", bool(response.error),
-                (time.perf_counter() - start) * 1000,
+                response.rule or "-", (time.perf_counter() - start) * 1000,
             )
             return response
 
     # ---- steps ----
 
+    @staticmethod
+    def _finish(response: Response) -> Response:
+        """Last checks on what is about to be shown: output rules, and per-part warnings."""
+        if response.kind != "answer":
+            return response
+        blocked = guardrails.check_output(response.answer)
+        if blocked is not None:
+            log.warning("output replaced rule=%s", blocked.rule)
+            return Response(
+                blocked.message, kind="declined", rule=blocked.rule, agents=response.agents,
+                labels=response.labels, confidence=response.confidence,
+            )
+        warnings = tuple(
+            f"ungrounded:{p.agent}" for p in response.parts if not p.error and not p.grounded
+        )
+        if warnings:
+            log.info("answer has ungrounded parts warnings=%s", ",".join(warnings))
+            response = replace(response, warnings=warnings)
+        return response
+
     def _answer(self, question, history, profile, call_id) -> Response:
+        blocked = guardrails.check_input(question)
+        if blocked is not None:
+            log.warning("input declined rule=%s", blocked.rule)
+            return Response(blocked.message, kind="declined", rule=blocked.rule)
         route = self._router.route(question, history)
         if route.kind != "agents":
             return Response(
