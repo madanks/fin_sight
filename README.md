@@ -54,7 +54,7 @@ router, the other specialists and the approval step are still to come.
 | Agents | `src/agents/` | Specialists that answer using only their tools and retrieved passages (`qa_agent.py` so far) |
 | Tools | `src/tools/` | Plain Python functions: market data (quotes, history, cache, call budget), later portfolio math and goal math |
 | RAG | `src/rag/` | Load articles → chunk by section → embed → vector store → retrieve → check citations |
-| Core | `src/core/` | Settings, the OpenAI client (`LLMClient`), disclaimers, user profiles |
+| Core | `src/core/` | Settings, the OpenAI client (`LLMClient`, including tool calling), tool registry, disclaimers, user profiles |
 | Utils | `src/utils/` | Input validation, logging with session and call ids, log tracing |
 | Data | `src/data/` | 67 curated articles, glossary, sample portfolio |
 
@@ -155,6 +155,27 @@ article metadata, and there is no content written for experts.
   and errors shown to users carry the same ids (see
   [Logging and tracing](#logging-and-tracing)).
 - _(More added as each phase lands.)_
+
+## Tool calling
+
+Specialists that need live data (quotes, portfolio math) let the model call
+tools instead of guessing. Code: `src/core/tooling.py` and
+`LLMClient.complete_with_tools` in `src/core/llm.py`.
+
+- A **`Tool`** is a name, a description, a pydantic model for its arguments and
+  a plain Python function. The model never does math; the function does.
+- The **`ToolRegistry`** turns tools into OpenAI function schemas and runs the
+  model's requests. `execute()` never raises: unknown tools, bad JSON, invalid
+  arguments and crashes come back as a short result the model can read and
+  recover from. Only `ToolError` messages are shown to the model; any other
+  exception is logged with its traceback and replaced by a generic message.
+- **`complete_with_tools`** loops: the model asks for tools, the registry runs
+  them, the results go back as `tool` messages, until the model answers in
+  text. After `MAX_TOOL_ROUNDS` (4) rounds the model is told not to call
+  tools, so a reply is always produced. The result (`ToolRun`) lists every
+  call, so the UI can show which tools were used.
+- Every tool call is logged under the caller's call id (`tool call name=…
+  ok=… duration_ms=…`). Argument values are DEBUG only; output is capped.
 
 ## Rate limits and caching
 
@@ -327,7 +348,9 @@ names or question text reach the logs.
 | Profile used in prompts and in level-based retrieval | ✅ Done |
 | Market data tool: cache, daily call budget, yfinance + Alpha Vantage | ✅ Done |
 | Logging with session and call ids, trace tool, support references | ✅ Done |
-| Markets tab (quote card, chart, watchlist) | ⬜ Next |
+| Tool calling in `LLMClient` (tool registry, safe executor, round limit) | ✅ Done |
+| Market tools for the model, Market specialist | ⬜ Next |
+| Markets tab (quote card, chart, watchlist) | ⬜ |
 | Router and Assistant tab | ⬜ |
 | Portfolio specialist and approval step | ⬜ |
 | Goals specialist | ⬜ Stretch |

@@ -7,6 +7,7 @@ parameter handling live in one place.
 from __future__ import annotations
 
 import time
+from dataclasses import dataclass, field
 from typing import Any, TypeVar
 
 from openai import APIConnectionError, APITimeoutError, InternalServerError, OpenAI, RateLimitError
@@ -19,10 +20,25 @@ from tenacity import (
 )
 
 from src.core.config import Settings, get_settings
+from src.core.tooling import ToolRegistry, ToolResult
 from src.utils.logging import get_logger
 
 log = get_logger(__name__)
 T = TypeVar("T", bound=BaseModel)
+
+# How many times the model may ask for tools before it must give a final answer.
+MAX_TOOL_ROUNDS = 4
+
+
+@dataclass(frozen=True)
+class ToolRun:
+    """The outcome of ``complete_with_tools``."""
+
+    answer: str
+    calls: list[ToolResult] = field(default_factory=list)  # every tool call, in order
+    rounds: int = 1  # model calls made
+    exhausted: bool = False  # True if the round limit forced the final answer
+
 
 # Errors that are worth retrying: temporary network, load or rate problems.
 _RETRYABLE = (APIConnectionError, APITimeoutError, RateLimitError, InternalServerError)
@@ -91,6 +107,59 @@ class LLMClient:
             raise ValueError("The model did not return a valid structured reply.")
         return parsed
 
+    def complete_with_tools(
+        self,
+        messages: list[dict[str, Any]],
+        registry: ToolRegistry,
+        max_rounds: int = MAX_TOOL_ROUNDS,
+    ) -> ToolRun:
+        """Let the model call tools until it answers in text.
+
+        Each round the model may ask for one or more tools; the registry runs them (never
+        raising) and their output goes back as ``tool`` messages. After ``max_rounds``
+        rounds the model is told not to call tools so a reply is always produced.
+        """
+        convo: list[dict[str, Any]] = list(messages)
+        tools = registry.schemas() or None
+        records: list[ToolResult] = []
+
+        for round_no in range(1, max_rounds + 1):
+            message = self._chat(convo, tools, None, round_no)
+            calls = message.tool_calls or []
+            if not calls:
+                log.info(
+                    "tools finished rounds=%d tool_calls=%d failed=%d",
+                    round_no, len(records), sum(not r.ok for r in records),
+                )
+                return ToolRun(_text(message), records, rounds=round_no)
+            convo.append(_assistant_message(message))
+            for call in calls:
+                result = registry.execute(call.function.name, call.function.arguments)
+                records.append(result)
+                convo.append({"role": "tool", "tool_call_id": call.id, "content": result.content})
+
+        log.warning("tool rounds exhausted rounds=%d; requesting a final answer", max_rounds)
+        message = self._chat(convo, tools, "none", max_rounds + 1)
+        return ToolRun(_text(message), records, rounds=max_rounds + 1, exhausted=True)
+
+    def _chat(self, convo: list[dict[str, Any]], tools, tool_choice, round_no: int) -> Any:
+        extra: dict[str, Any] = {}
+        if tools:
+            extra["tools"] = tools
+            if tool_choice:
+                extra["tool_choice"] = tool_choice
+        start = time.perf_counter()
+        response = self._with_retry(
+            lambda: self.client.chat.completions.create(
+                messages=convo, **self._options(), **extra
+            )
+        )
+        self._log_call(
+            "complete_with_tools", start, response,
+            messages=len(convo), round=round_no, tools=len(tools or []),
+        )
+        return response.choices[0].message
+
     def embed(self, texts: list[str]) -> list[list[float]]:
         """Return one embedding vector per input text."""
         if not texts:
@@ -117,3 +186,23 @@ class LLMClient:
             getattr(usage, "completion_tokens", "?"),
             " ".join(f"{k}={v}" for k, v in extra.items()),
         )
+
+
+def _text(message: Any) -> str:
+    return (message.content or "").strip()
+
+
+def _assistant_message(message: Any) -> dict[str, Any]:
+    """The model's tool request, as a message to send back with the tool results."""
+    return {
+        "role": "assistant",
+        "content": message.content,
+        "tool_calls": [
+            {
+                "id": call.id,
+                "type": "function",
+                "function": {"name": call.function.name, "arguments": call.function.arguments},
+            }
+            for call in message.tool_calls
+        ],
+    }
