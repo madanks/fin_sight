@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from src.core.config import Settings, get_settings
@@ -13,6 +14,8 @@ from src.utils.logging import get_logger
 
 log = get_logger(__name__)
 _EMBED_BATCH = 64
+# If a level filter leaves fewer good passages than this, widen to all levels.
+MIN_LEVEL_HITS = 2
 
 
 @dataclass(frozen=True)
@@ -75,8 +78,31 @@ class Retriever:
         if self._store.count() == 0:
             self.build_index()
 
-    def retrieve(self, question: str, category: str | None = None) -> Retrieval:
+    def retrieve(
+        self,
+        question: str,
+        categories: str | Sequence[str] | None = None,
+        level: str | None = None,
+    ) -> Retrieval:
+        """Find passages for a question.
+
+        ``categories`` limits the search (one name or a list). ``level`` makes
+        matching articles of that level come first; if fewer than
+        ``MIN_LEVEL_HITS`` of them are good enough, the search is widened and
+        the other levels fill the remaining slots.
+        """
         rag = self._settings.rag
+        cats = [categories] if isinstance(categories, str) else categories
         vector = self._llm.embed([question])[0]
-        hits = self._store.query(vector, rag.top_k, [category] if category else None)
-        return Retrieval([h for h in hits if h.score >= rag.min_score])
+
+        def search(lvl: str | None) -> list[SearchHit]:
+            hits = self._store.query(vector, rag.top_k, cats, lvl)
+            return [h for h in hits if h.score >= rag.min_score]
+
+        hits = search(level)
+        if level and len(hits) < MIN_LEVEL_HITS:
+            log.info("Only %d %s passages; widening to all levels", len(hits), level)
+            seen = {h.chunk.id for h in hits}
+            extra = [h for h in search(None) if h.chunk.id not in seen]
+            hits = (hits + extra)[: rag.top_k]
+        return Retrieval(hits)

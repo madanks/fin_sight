@@ -242,7 +242,7 @@ def test_retriever_end_to_end(tmp_path):
     r.ensure_index()  # second call must not rebuild
     assert r.store.count() == n
 
-    result = r.retrieve("how are capital gains tax handled", category="taxes")
+    result = r.retrieve("how are capital gains tax handled", categories="taxes")
     assert result and all(h.chunk.category == "taxes" for h in result.hits)
     assert result.context.startswith("[1] ")
     assert all(s.url.startswith("https://") for s in result.sources)
@@ -256,3 +256,43 @@ def test_retriever_drops_hits_below_min_score(tmp_path):
     r = Retriever(settings, FakeLLM(), store)
     assert not r.retrieve("tax")  # orthogonal vector -> score 0 < min_score
     assert settings.rag.min_score > 0  # so a score of 0 is always filtered out
+
+
+def _level_store(tmp_path, levels):
+    """One chunk per level, all equally similar to the question 'tax'."""
+    store = NumpyStore(tmp_path)
+    chunks = [make_chunk(i, level=lvl) for i, lvl in enumerate(levels)]
+    store.upsert(chunks, [[1, 0, 0.01]] * len(chunks))
+    return store
+
+
+def test_retriever_accepts_category_list(tmp_path):
+    store = NumpyStore(tmp_path)
+    store.upsert(
+        [make_chunk(0, "taxes"), make_chunk(1, "retirement"), make_chunk(2, "debt_credit")],
+        [[1, 0, 0.01]] * 3,
+    )
+    r = Retriever(make_settings(), FakeLLM(), store)
+    got = {h.chunk.category for h in r.retrieve("tax", ["taxes", "retirement"]).hits}
+    assert got == {"taxes", "retirement"}
+
+
+def test_retriever_prefers_requested_level(tmp_path):
+    store = _level_store(tmp_path, ["beginner", "beginner", "intermediate", "intermediate"])
+    r = Retriever(make_settings(), FakeLLM(), store)
+    hits = r.retrieve("tax", level="beginner").hits
+    assert [h.chunk.level for h in hits] == ["beginner", "beginner"]  # enough, so no widening
+
+
+def test_retriever_widens_when_too_few_at_level(tmp_path):
+    store = _level_store(tmp_path, ["beginner", "intermediate", "intermediate"])
+    r = Retriever(make_settings(), FakeLLM(), store)
+    hits = r.retrieve("tax", level="beginner").hits
+    assert hits[0].chunk.level == "beginner"  # requested level stays first
+    assert len(hits) == 3 and len({h.chunk.id for h in hits}) == 3  # no duplicates
+
+
+def test_retriever_without_level_does_not_filter(tmp_path):
+    store = _level_store(tmp_path, ["beginner", "intermediate"])
+    r = Retriever(make_settings(), FakeLLM(), store)
+    assert len(r.retrieve("tax").hits) == 2
