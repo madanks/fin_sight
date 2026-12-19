@@ -21,35 +21,54 @@ Anything that would save data (add a holding, save a goal) first pauses for the
 user to approve it.
 
 ```mermaid
-flowchart LR
-    U(["User · Streamlit tabs"]) --> G["Guardrails<br/>input and output checks"]:::built
-    G --> O["Orchestrator<br/>one call id per question"]:::built
+flowchart TB
+    U(["User · Streamlit tabs"]) --> GI["Guardrails · input<br/>sensitive data · injection<br/>advice · predictions"]:::built
+    GI --> O["Orchestrator<br/>one call id per question"]:::built
     O --> R["Router<br/>agents · confidence · clarify"]:::built
-    R -->|"clarify or out of scope"| RESP
-    R -->|"one specialist, or two in parallel"| QA["Finance Q&A<br/>QAAgent · finance spec"]:::built
-    R --> TX["Tax Education<br/>QAAgent · tax spec"]:::built
-    R --> MK["Market specialist<br/>MarketAgent"]:::built
-    R --> PF["Portfolio specialist"]:::planned
-    R --> GL["Goals specialist"]:::planned
 
-    P[("Profile store · SQLite<br/>level, risk")]:::built -. "shapes prompts and retrieval<br/>(the router never sees it)" .-> QA
+    subgraph SPEC["Specialists · one, or two in parallel"]
+        QA["Finance Q&A"]:::built
+        TX["Tax Education"]:::built
+        MK["Market"]:::built
+        PF["Portfolio"]:::planned
+        GL["Goals"]:::planned
+    end
+    R --> QA
+    R --> TX
+    R --> MK
+    R --> PF
+    R --> GL
 
-    QA & TX --> KB[("Knowledge base<br/>Pinecone / NumPy")]:::built
-    MK --> MT["Market tools<br/>quote · price history"]:::built
-    MT --> MD["MarketData"]:::built
-    MD --> C[("Cache · SQLite<br/>fresh + stale")]:::built
-    MD --> YF["yfinance"]:::built
-    YF -. backup .-> AV["Alpha Vantage<br/>25 calls/day"]:::built
-    AV --- B[("Daily call budget")]:::built
-    PF --> OK{"Human OK?"}:::planned
-    GL --> OK
-    OK --> DB[("Portfolio and goals data")]:::planned
+    QA --> SY["Synthesis<br/>one answer passes through,<br/>two are combined"]:::built
+    TX --> SY
+    MK --> SY
+    PF --> SY
+    GL --> SY
+    SY --> GO["Guardrails · output<br/>recommendations · leaks"]:::built
+    GO --> RESP["Response<br/>answer · labels · sources<br/>data notes · warnings · call id"]:::built
+    RESP --> UO(["Shown to the user"])
 
-    QA & TX & MK & PF & GL --> SY["Synthesis<br/>one answer passes through,<br/>two are combined"]:::built
-    SY --> RESP["Response<br/>answer · agent labels · sources<br/>data notes · disclaimer · call id"]:::built
-    RESP --> U
+    GI -->|declined| FIX["Fixed reply"]:::built
+    R -->|"clarify or out of scope"| FIX
+    FIX --> RESP
 
-    LOG[("Logs · session id + call id<br/>.data/logs/finsight.log")]:::built -. traces every step .- O
+    subgraph DATA["Data and tools"]
+        KB[("Knowledge base<br/>Pinecone / NumPy")]:::built
+        MT["Market tools"]:::built --> MD["MarketData<br/>cache first"]:::built
+        MD --> C[("Cache · SQLite")]:::built
+        MD --> YF["yfinance"]:::built
+        YF -. backup .-> AV["Alpha Vantage<br/>25 calls/day"]:::built
+        OK{"Human OK?"}:::planned --> DB[("Portfolio and<br/>goals data")]:::planned
+    end
+    QA -.-> KB
+    TX -.-> KB
+    MK -.-> MT
+    PF -.-> OK
+    GL -.-> OK
+
+    P[("Profile store<br/>level, risk")]:::built -. shapes answers .-> QA
+    P -.-> TX
+    LOG[("Logs · session id + call id")]:::built -. traces every step .-> O
 
     classDef built fill:#e8f5e9,stroke:#4caf50,color:#1b3a1d
     classDef planned fill:#fff7e6,stroke:#d9a441,color:#4a3510,stroke-dasharray:4 3
