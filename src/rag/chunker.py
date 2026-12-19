@@ -19,11 +19,13 @@ class Chunk:
     level: str
     source_url: str
     text: str
+    section: str = ""  # nearest "##" heading; "" for the intro before the first one
 
     @property
     def embedding_text(self) -> str:
-        """Title is prepended so short chunks still carry their topic."""
-        return f"{self.title}\n{self.text}"
+        """Title and section are prepended so short chunks still carry their topic."""
+        head = f"{self.title} - {self.section}" if self.section else self.title
+        return f"{head}\n{self.text}"
 
 
 def _split_long(paragraph: str, size: int) -> list[str]:
@@ -77,19 +79,42 @@ def split_text(text: str, size: int, overlap: int) -> list[str]:
     return chunks
 
 
+_HEADING_RE = re.compile(r"^##[ \t]+(.+?)[ \t]*#*[ \t]*$", re.MULTILINE)
+
+
+def split_sections(body: str) -> list[tuple[str, str]]:
+    """Split a body on "##" headings into (heading, text) pairs.
+
+    Text before the first heading gets the heading "". Empty sections are
+    dropped. "###" and deeper headings stay inside their parent section.
+    """
+    sections: list[tuple[str, str]] = []
+    heading, start = "", 0
+    for match in _HEADING_RE.finditer(body):
+        sections.append((heading, body[start : match.start()]))
+        heading, start = match.group(1).strip(), match.end()
+    sections.append((heading, body[start:]))
+    return [(h, t.strip()) for h, t in sections if t.strip()]
+
+
 def chunk_article(article: Article, size: int, overlap: int) -> list[Chunk]:
-    return [
-        Chunk(
-            id=f"{article.id}-{i}",
-            article_id=article.id,
-            title=article.title,
-            category=article.category,
-            level=article.level,
-            source_url=article.source_url,
-            text=text,
-        )
-        for i, text in enumerate(split_text(article.body, size, overlap))
-    ]
+    """Chunk each section on its own so a chunk never spans two headings."""
+    chunks: list[Chunk] = []
+    for heading, text in split_sections(article.body):
+        for piece in split_text(text, size, overlap):
+            chunks.append(
+                Chunk(
+                    id=f"{article.id}-{len(chunks)}",
+                    article_id=article.id,
+                    title=article.title,
+                    category=article.category,
+                    level=article.level,
+                    source_url=article.source_url,
+                    text=piece,
+                    section=heading,
+                )
+            )
+    return chunks
 
 
 def chunk_articles(articles: list[Article], size: int, overlap: int) -> list[Chunk]:

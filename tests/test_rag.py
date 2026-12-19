@@ -5,7 +5,7 @@ import pytest
 import yaml
 
 from src.core.config import CONFIG_PATH, ConfigError, build_settings
-from src.rag.chunker import Chunk, chunk_article, split_text
+from src.rag.chunker import Chunk, chunk_article, split_sections, split_text
 from src.rag.knowledge import Article, load_articles
 from src.rag.retriever import Retriever
 from src.rag.vector_store import NumpyStore, PineconeStore, build_vector_store
@@ -21,6 +21,29 @@ def make_chunk(i, category="taxes", text="some text"):
 
 
 # ---------- chunker ----------
+
+
+def test_split_sections_finds_headings_and_intro():
+    body = "Intro text.\n\n## One\nFirst.\n\n### Sub\nStill one.\n\n## Two ##\nSecond.\n\n## Empty\n"
+    assert split_sections(body) == [
+        ("", "Intro text."),
+        ("One", "First.\n\n### Sub\nStill one."),
+        ("Two", "Second."),
+    ]
+
+
+def test_chunk_article_sets_section_and_never_spans_headings():
+    art = Article(
+        "a", "Title", "taxes", "beginner", "https://irs.gov", "2026-12",
+        "Intro.\n\n## Limits\n" + "limit " * 200 + "\n\n## Rules\nRule text.",
+    )
+    chunks = chunk_article(art, 300, 50)
+    assert [c.section for c in chunks][0] == ""
+    assert chunks[-1].section == "Rules" and chunks[-1].text == "Rule text."
+    assert {c.section for c in chunks} == {"", "Limits", "Rules"}
+    assert len({c.id for c in chunks}) == len(chunks)
+    assert all("Rule" not in c.text for c in chunks if c.section == "Limits")
+    assert chunks[-1].embedding_text.startswith("Title - Rules\n")
 
 
 def test_split_text_respects_size_and_overlaps():
