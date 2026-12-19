@@ -50,7 +50,7 @@ router, the other specialists and the approval step are still to come.
 | Layer | Folder | Responsibility |
 |-------|--------|----------------|
 | UI | `src/web_app/` | Streamlit app: Assistant, Portfolio, Markets and Goals tabs, sidebar, support references |
-| Workflow | `src/workflow/` | Router, running several agents for two-part questions, approval step |
+| Workflow | `src/workflow/` | Router (`router.py`), running several agents for two-part questions, approval step |
 | Agents | `src/agents/` | Specialists that answer using only their tools and retrieved passages (`qa_agent.py`, `market_agent.py` so far) |
 | Tools | `src/tools/` | Plain Python functions: market data (quotes, history, cache, call budget), later portfolio math and goal math |
 | RAG | `src/rag/` | Load articles → chunk by section → embed → vector store → retrieve → check citations |
@@ -176,6 +176,27 @@ tools instead of guessing. Code: `src/core/tooling.py` and
   call, so the UI can show which tools were used.
 - Every tool call is logged under the caller's call id (`tool call name=…
   ok=… duration_ms=…`). Argument values are DEBUG only; output is capped.
+
+### Router
+
+`Router` (`src/workflow/router.py`) picks the specialist(s) for a question. The
+model returns a structured choice (`agents`, `confidence`, an optional
+clarifying question, `out_of_scope`); code then enforces the rules:
+- Only specialists that exist can be chosen, with no duplicates (so the router
+  cannot send a question to the Portfolio agent before it is built).
+- Confidence below `router.min_confidence` (0.6) gives a **clarifying question**,
+  not a guess. A reference with nothing to point to ("How is it doing?") asks
+  which stock; "and Apple?" after a price question goes to Market.
+- **Fan-out is for clearly two-part questions only:** two specialists run only
+  at `router.composite_confidence` (0.75) or above, never more than
+  `router.max_agents` (2); otherwise the first one answers.
+- Definitions go to Finance Q&A even when they name a product ("What is an
+  ETF?"); only a request for a price or a recent move goes to Market.
+- If the routing call fails, it falls back to Finance Q&A and logs the failure.
+- The router sees the last few chat turns (truncated), never the profile, and
+  logs only the route, confidence and timing.
+
+All thresholds are in `config.yaml` under `router:`.
 
 ### Market specialist
 
@@ -390,7 +411,9 @@ names or question text reach the logs.
 | Market tools for the model (quote, price history) | ✅ Done |
 | Market specialist (`MarketAgent`) | ✅ Done |
 | Markets tab (quote card, chart, watchlist) | ⬜ |
-| Router and Assistant tab | ⬜ |
+| Router (routes, clarifying questions, composite limit) | ✅ Done |
+| Router test set and accuracy script | ⬜ Next |
+| Combining two specialists' answers; Assistant tab | ⬜ |
 | Portfolio specialist and approval step | ⬜ |
 | Goals specialist | ⬜ Stretch |
 

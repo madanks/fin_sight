@@ -43,6 +43,12 @@ market:
   cache_ttl_minutes: 30
   alpha_vantage_daily_limit: 25 # free tier allows 25 calls a day; we stop when it is used up
 
+router:
+  min_confidence: 0.6 # below this the router asks a clarifying question instead of guessing
+  composite_confidence: 0.75 # two specialists run only for a clearly two-part question
+  max_agents: 2
+  history_turns: 4 # recent chat messages the router sees, so follow-ups route correctly
+
 validation:
   max_query_chars: 1000
 

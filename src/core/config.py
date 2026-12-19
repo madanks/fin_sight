@@ -72,6 +72,14 @@ class MarketSettings:
 
 
 @dataclass(frozen=True)
+class RouterSettings:
+    min_confidence: float  # below this the router asks a clarifying question
+    composite_confidence: float  # two agents run only at or above this
+    max_agents: int  # most specialists one question may use
+    history_turns: int  # recent chat messages the router sees (for follow-ups)
+
+
+@dataclass(frozen=True)
 class ValidationSettings:
     max_query_chars: int
 
@@ -106,6 +114,7 @@ class Settings:
     rag: RAGSettings
     vector_store: VectorStoreSettings
     market: MarketSettings
+    router: RouterSettings
     validation: ValidationSettings
     storage: StorageSettings
     secrets: Secrets
@@ -126,6 +135,7 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
         emb, rag = _section(raw, "embeddings"), _section(raw, "rag")
         vs, market = _section(raw, "vector_store"), _section(raw, "market")
         val = _section(raw, "validation")
+        router = raw.get("router") or {}
         storage = _section(raw, "storage")
         pc, fa = vs["pinecone"], vs["numpy"]
 
@@ -165,6 +175,12 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
                 cache_ttl_minutes=int(market["cache_ttl_minutes"]),
                 alpha_vantage_daily_limit=int(market["alpha_vantage_daily_limit"]),
             ),
+            router=RouterSettings(
+                min_confidence=float(router.get("min_confidence", 0.6)),
+                composite_confidence=float(router.get("composite_confidence", 0.75)),
+                max_agents=int(router.get("max_agents", 2)),
+                history_turns=int(router.get("history_turns", 4)),
+            ),
             validation=ValidationSettings(int(val["max_query_chars"])),
             storage=StorageSettings(PROJECT_ROOT / storage["data_dir"]),
             secrets=Secrets(
@@ -176,6 +192,11 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
     except KeyError as exc:
         raise ConfigError(f"config.yaml is missing the key {exc}.") from exc
 
+    r = settings.router
+    if not (0 <= r.min_confidence <= r.composite_confidence <= 1) or r.max_agents < 1:
+        raise ConfigError(
+            "router: need 0 <= min_confidence <= composite_confidence <= 1 and max_agents >= 1."
+        )
     if settings.rag.chunk_overlap >= settings.rag.chunk_size:
         raise ConfigError("rag.chunk_overlap must be smaller than rag.chunk_size.")
     return settings
