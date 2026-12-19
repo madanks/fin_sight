@@ -16,8 +16,10 @@ def make_settings(**env):
     return build_settings(raw, env=env)
 
 
-def make_chunk(i, category="taxes", text="some text"):
-    return Chunk(f"a{i}-0", f"a{i}", f"Title {i}", category, "beginner", "https://x.gov", text)
+def make_chunk(i, category="taxes", text="some text", level="beginner", section=""):
+    return Chunk(
+        f"a{i}-0", f"a{i}", f"Title {i}", category, level, "https://x.gov", text, section
+    )
 
 
 # ---------- chunker ----------
@@ -106,8 +108,39 @@ def test_numpy_query_ranks_by_similarity_and_filters(tmp_path):
     hits = store.query([1, 0, 0], top_k=2)
     assert [h.chunk.id for h in hits] == ["a0-0", "a1-0"]
     assert hits[0].score == pytest.approx(1.0)
-    only_tax = store.query([1, 0, 0], top_k=3, category="taxes")
+    only_tax = store.query([1, 0, 0], top_k=3, categories=["taxes"])
     assert [h.chunk.id for h in only_tax] == ["a0-0", "a2-0"]
+
+
+def test_numpy_filters_by_several_categories_and_by_level(tmp_path):
+    store = NumpyStore(tmp_path)
+    chunks = [
+        make_chunk(0, "taxes", level="beginner", section="Limits"),
+        make_chunk(1, "retirement", level="intermediate"),
+        make_chunk(2, "retirement", level="beginner"),
+        make_chunk(3, "investing_basics", level="beginner"),
+    ]
+    store.upsert(chunks, [[1, 0], [0.9, 0.1], [0.8, 0.2], [0.7, 0.3]])
+    both = store.query([1, 0], 4, categories=["taxes", "retirement"])
+    assert [h.chunk.id for h in both] == ["a0-0", "a1-0", "a2-0"]
+    beginner = store.query([1, 0], 4, level="beginner")
+    assert [h.chunk.id for h in beginner] == ["a0-0", "a2-0", "a3-0"]
+    combo = store.query([1, 0], 4, categories=["retirement"], level="beginner")
+    assert [h.chunk.id for h in combo] == ["a2-0"]
+    assert beginner[0].chunk.section == "Limits"  # section is stored and returned
+
+
+def test_numpy_loads_index_saved_without_section(tmp_path):
+    store = NumpyStore(tmp_path)
+    store.upsert([make_chunk(0)], [[1, 0]])
+    meta_path = store._paths[1]
+    import json
+
+    data = json.loads(meta_path.read_text("utf-8"))
+    for m in data:
+        del m["section"]
+    meta_path.write_text(json.dumps(data), "utf-8")
+    assert NumpyStore(tmp_path).query([1, 0], 1)[0].chunk.section == ""
 
 
 def test_numpy_persists_and_upsert_replaces(tmp_path):
@@ -132,20 +165,33 @@ def test_numpy_empty_and_mismatch(tmp_path):
 def test_pinecone_upsert_and_query_use_expected_payloads():
     index = MagicMock()
     store = PineconeStore(make_settings(), index=index)
-    store.upsert([make_chunk(0)], [[0.1, 0.2]])
+    store.upsert([make_chunk(0, section="Limits")], [[0.1, 0.2]])
     record = index.upsert.call_args.kwargs["vectors"][0]
     assert record["id"] == "a0-0" and record["metadata"]["category"] == "taxes"
+    assert record["metadata"]["section"] == "Limits" and record["metadata"]["level"] == "beginner"
 
     meta = {
-        k: getattr(make_chunk(0), k)
-        for k in ("article_id", "title", "category", "level", "source_url", "text")
+        k: getattr(make_chunk(0, section="Limits"), k)
+        for k in ("article_id", "title", "category", "level", "source_url", "text", "section")
     }
     index.query.return_value = SimpleNamespace(
         matches=[SimpleNamespace(id="a0-0", score=0.8, metadata=meta)]
     )
-    hits = store.query([0.1, 0.2], 3, category="taxes")
+    hits = store.query([0.1, 0.2], 3, categories=["taxes", "retirement"], level="beginner")
     assert hits[0].chunk.id == "a0-0" and hits[0].score == 0.8
-    assert index.query.call_args.kwargs["filter"] == {"category": {"$eq": "taxes"}}
+    assert hits[0].chunk.section == "Limits"
+    assert index.query.call_args.kwargs["filter"] == {
+        "category": {"$in": ["taxes", "retirement"]},
+        "level": {"$eq": "beginner"},
+    }
+    store.query([0.1, 0.2], 3)  # no filters -> no filter argument at all
+    assert "filter" not in index.query.call_args.kwargs
+
+    old_meta = {k: v for k, v in meta.items() if k != "section"}  # index built before sections
+    index.query.return_value = SimpleNamespace(
+        matches=[SimpleNamespace(id="a0-0", score=0.8, metadata=old_meta)]
+    )
+    assert store.query([0.1, 0.2], 3)[0].chunk.section == ""
     index.describe_index_stats.return_value = SimpleNamespace(total_vector_count=7)
     assert store.count() == 7
 

@@ -78,5 +78,5 @@ class Retriever:
     def retrieve(self, question: str, category: str | None = None) -> Retrieval:
         rag = self._settings.rag
         vector = self._llm.embed([question])[0]
-        hits = self._store.query(vector, rag.top_k, category)
+        hits = self._store.query(vector, rag.top_k, [category] if category else None)
         return Retrieval([h for h in hits if h.score >= rag.min_score])

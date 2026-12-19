@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, Sequence
 
 import numpy as np
 
@@ -15,7 +15,7 @@ from src.utils.logging import get_logger
 
 log = get_logger(__name__)
 
-_META_FIELDS = ("article_id", "title", "category", "level", "source_url", "text")
+_META_FIELDS = ("article_id", "title", "category", "level", "source_url", "text", "section")
 
 
 @dataclass(frozen=True)
@@ -30,14 +30,21 @@ class VectorStore(Protocol):
     def upsert(self, chunks: list[Chunk], vectors: list[list[float]]) -> None: ...
 
     def query(
-        self, vector: list[float], top_k: int, category: str | None = None
-    ) -> list[SearchHit]: ...
+        self,
+        vector: list[float],
+        top_k: int,
+        categories: Sequence[str] | None = None,
+        level: str | None = None,
+    ) -> list[SearchHit]:
+        """Best matches, optionally limited to some categories and one level."""
+        ...
 
     def count(self) -> int: ...
 
 
 def _chunk_from_meta(chunk_id: str, meta: dict) -> Chunk:
-    return Chunk(id=chunk_id, **{k: meta[k] for k in _META_FIELDS})
+    # "section" is missing from indexes built before section headings existed.
+    return Chunk(id=chunk_id, **{k: meta.get(k, "") for k in _META_FIELDS})
 
 
 def _normalise(vectors: list[list[float]]) -> np.ndarray:
@@ -88,7 +95,11 @@ class NumpyStore:
         meta_path.write_text(json.dumps([asdict(c) for c in self._chunks]), "utf-8")
 
     def query(
-        self, vector: list[float], top_k: int, category: str | None = None
+        self,
+        vector: list[float],
+        top_k: int,
+        categories: Sequence[str] | None = None,
+        level: str | None = None,
     ) -> list[SearchHit]:
         if self._matrix is None or not self._chunks:
             return []
@@ -97,7 +108,9 @@ class NumpyStore:
         hits: list[SearchHit] = []
         for i in order:
             chunk = self._chunks[int(i)]
-            if category and chunk.category != category:
+            if categories and chunk.category not in categories:
+                continue
+            if level and chunk.level != level:
                 continue
             hits.append(SearchHit(chunk, float(scores[i])))
             if len(hits) == top_k:
@@ -147,9 +160,18 @@ class PineconeStore:
             self._index.upsert(vectors=records[i : i + self._BATCH])
 
     def query(
-        self, vector: list[float], top_k: int, category: str | None = None
+        self,
+        vector: list[float],
+        top_k: int,
+        categories: Sequence[str] | None = None,
+        level: str | None = None,
     ) -> list[SearchHit]:
-        kwargs = {"filter": {"category": {"$eq": category}}} if category else {}
+        conditions: dict = {}
+        if categories:
+            conditions["category"] = {"$in": list(categories)}
+        if level:
+            conditions["level"] = {"$eq": level}
+        kwargs = {"filter": conditions} if conditions else {}
         res = self._index.query(
             vector=list(map(float, vector)), top_k=top_k, include_metadata=True, **kwargs
         )
