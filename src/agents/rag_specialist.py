@@ -1,0 +1,170 @@
+"""A specialist that answers from the knowledge base, with citations.
+
+One class, several specialists: a ``RAGSpec`` says which categories to search,
+which prompt to use and which disclaimer to show. ``finance_qa`` and
+``tax_education`` below are the same ``RAGSpecialist`` built with two specs.
+
+Flow: validate the question -> retrieve passages -> ask the LLM to answer
+only from those passages -> keep only real citations -> add the disclaimer.
+If nothing relevant is found, the specialist says so instead of guessing.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from src.core.config import Settings, get_settings
+from src.core.disclaimer import SHORT_DISCLAIMER, TAX_DISCLAIMER, with_disclaimer
+from src.core.llm import LLMClient
+from src.rag.knowledge import CATEGORIES
+from src.rag.retriever import Retriever, Source
+from src.utils.logging import get_logger
+from src.utils.validation import ValidationError, clean_query
+
+log = get_logger(__name__)
+
+_BASE_RULES = """Rules:
+- Answer ONLY from the numbered passages provided. If they do not contain the
+  answer, say you don't have information on that topic.
+- Cite passages inline with their numbers, like [1] or [2].
+- Explain in plain language; define jargon briefly.
+- Never recommend specific securities, funds or allocations for the user, and
+  never predict prices. Explain concepts and trade-offs instead.
+- Keep answers concise: a short explanation, then bullet points if helpful."""
+
+FINANCE_PROMPT = f"""You are FinSight, a friendly financial-education assistant.
+
+{_BASE_RULES}"""
+
+TAX_PROMPT = f"""You are FinSight's tax-education assistant. You explain how
+taxes work in general terms for learners.
+
+{_BASE_RULES}
+- Never tell the user how to file, what to claim or how to reduce their own
+  tax bill; explain the rules and trade-offs, then point to a qualified tax
+  professional or the IRS for their situation.
+- Tax limits and rules change every year and differ by state. Say that the
+  figures come from the passages and may be out of date."""
+
+FINANCE_NO_CONTEXT = (
+    "I couldn't find anything in my knowledge base about that. I can help with "
+    "topics like budgeting, saving, investing basics, retirement accounts and "
+    "risk. Try rephrasing your question or asking about one of those."
+)
+
+TAX_NO_CONTEXT = (
+    "I couldn't find anything in my tax articles about that. I can explain "
+    "general topics like how capital gains, retirement-account and education-"
+    "account taxes work. For your own return, please ask a tax professional."
+)
+
+ERROR_ANSWER = "Sorry, something went wrong while answering. Please try again in a moment."
+
+
+@dataclass(frozen=True)
+class RAGSpec:
+    """Everything that makes one RAG specialist different from another."""
+
+    name: str
+    categories: tuple[str, ...]  # knowledge-base categories it may search
+    prompt: str
+    disclaimer: str
+    no_context_answer: str
+
+
+FINANCE_QA = RAGSpec(
+    name="finance_qa",
+    categories=tuple(sorted(CATEGORIES - {"taxes"})),
+    prompt=FINANCE_PROMPT,
+    disclaimer=SHORT_DISCLAIMER,
+    no_context_answer=FINANCE_NO_CONTEXT,
+)
+
+TAX_EDUCATION = RAGSpec(
+    name="tax_education",
+    categories=("taxes",),
+    prompt=TAX_PROMPT,
+    disclaimer=TAX_DISCLAIMER,
+    no_context_answer=TAX_NO_CONTEXT,
+)
+
+
+@dataclass(frozen=True)
+class QAResponse:
+    answer: str
+    sources: list[Source] = field(default_factory=list)
+    grounded: bool = False  # True when the answer is based on retrieved passages
+    error: str | None = None  # user-safe message for invalid input
+    agent: str = ""  # which specialist answered
+
+
+class RAGSpecialist:
+    def __init__(
+        self,
+        spec: RAGSpec,
+        settings: Settings | None = None,
+        llm: LLMClient | None = None,
+        retriever: Retriever | None = None,
+    ):
+        self.spec = spec
+        self._settings = settings or get_settings()
+        self._llm = llm or LLMClient(self._settings)
+        self._retriever = retriever or Retriever(self._settings, llm=self._llm)
+
+    def _messages(
+        self, question: str, context: str, history: list[dict[str, str]]
+    ) -> list[dict[str, str]]:
+        return [
+            {"role": "system", "content": self.spec.prompt},
+            *history,
+            {"role": "user", "content": f"Passages:\n{context}\n\nQuestion: {question}"},
+        ]
+
+    def answer(
+        self,
+        question: object,
+        history: list[dict[str, str]] | None = None,
+        category: str | None = None,
+    ) -> QAResponse:
+        """Answer a question. ``history`` is prior chat turns (role/content).
+
+        ``category`` can narrow the search to one of this specialist's own
+        categories; any other value is ignored.
+        """
+        name = self.spec.name
+        try:
+            query = clean_query(question, self._settings.validation.max_query_chars)
+        except ValidationError as exc:
+            return QAResponse(answer=str(exc), error=str(exc), agent=name)
+
+        categories = [category] if category in self.spec.categories else list(self.spec.categories)
+        try:
+            retrieval = self._retriever.retrieve(query.text, categories)
+            if not retrieval:
+                log.info("%s: no relevant passages", name)
+                answer = with_disclaimer(self.spec.no_context_answer, self.spec.disclaimer)
+                return QAResponse(answer=answer, agent=name)
+            reply = self._llm.complete(
+                self._messages(query.text, retrieval.context, history or [])
+            )
+        except Exception:
+            log.exception("%s failed", name)
+            return QAResponse(answer=ERROR_ANSWER, error=ERROR_ANSWER, agent=name)
+
+        answer, sources = retrieval.cite(reply)
+        if not sources:
+            log.warning("%s: answer cited no retrieved passage", name)
+        return QAResponse(
+            answer=with_disclaimer(answer, self.spec.disclaimer),
+            sources=sources,
+            grounded=True,
+            agent=name,
+        )
+
+
+def finance_qa(**kwargs) -> RAGSpecialist:
+    return RAGSpecialist(FINANCE_QA, **kwargs)
+
+
+def tax_education(**kwargs) -> RAGSpecialist:
+    return RAGSpecialist(TAX_EDUCATION, **kwargs)

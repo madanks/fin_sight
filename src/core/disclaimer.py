@@ -2,6 +2,11 @@
 
 SHORT_DISCLAIMER = "For educational purposes only. Not financial advice."
 
+TAX_DISCLAIMER = (
+    "For educational purposes only. Not tax or financial advice. Tax rules change "
+    "and depend on your situation; check with a qualified tax professional."
+)
+
 FULL_DISCLAIMER = (
     "FinSight is an educational tool. It explains financial concepts and shows "
     "illustrative calculations, but it does not know your full situation and "
@@ -10,8 +15,8 @@ FULL_DISCLAIMER = (
 )
 
 
-def with_disclaimer(answer: str) -> str:
-    """Append the short disclaimer to an answer (once)."""
-    if SHORT_DISCLAIMER in answer:
+def with_disclaimer(answer: str, disclaimer: str = SHORT_DISCLAIMER) -> str:
+    """Append a disclaimer to an answer (once). Defaults to the short one."""
+    if disclaimer in answer:
         return answer
-    return f"{answer.rstrip()}\n\n*{SHORT_DISCLAIMER}*"
+    return f"{answer.rstrip()}\n\n*{disclaimer}*"
