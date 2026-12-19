@@ -78,9 +78,9 @@ Green boxes are built; dashed amber boxes are still to come (see
 [Project status](#project-status)). The orchestrator connects the router and the
 specialists, gives a routed question one call id, and combines two answers.
 Guardrails check each question before the router and each answer before it is
-shown. The Portfolio and Goals specialists and the approval step are still to
-come, and the Streamlit tabs are placeholders until their UI integration rows
-are done.
+shown. The AI Assistant tab uses all of this. The Portfolio and Goals
+specialists and the approval step are still to come, and the Portfolio, Markets
+and Goals tabs are placeholders until their UI integration rows are done.
 
 ### Layers
 
@@ -132,6 +132,35 @@ question → validate → embed → vector search (top 6, score ≥ 0.30,
 - Sources are only the passages the answer cites, shown as title, section and
   the origin URL kept in the article's metadata. Nothing is cited that the
   model did not see.
+
+---
+
+## AI Assistant tab
+
+One chat for every question (`src/web_app/pages/assistant.py`, with the drawing
+helpers in `src/web_app/components/chat.py`). It calls
+`Orchestrator.answer(question, history, profile)` and shows what comes back:
+
+- **Starter questions** while the chat is empty (including one that needs two
+  specialists); they disappear after the first question.
+- **Who answered:** "Answered by Finance Q&A + Market" above the text.
+- **Sources:** an expandable list of the cited passages (title, section, link to
+  the origin article). Only passages the answer cites are listed.
+- **Data labels:** each price shows its source and time, once even when two
+  lookups share them. A part with no data shows a warning.
+- **Disclaimer** inside the answer text, **a reference line**
+  (`session · call`) under every answer, and the sidebar "Support info" shows
+  the last answer's call id.
+- **Fixed replies** (declined, clarify, out of scope) look like normal replies
+  without sources; an error shows the friendly message with the copyable
+  reference.
+- **Conversation:** the last 6 messages are sent as history, so "and Apple?" works.
+  "Clear conversation" starts over. The profile's level shapes answers; the
+  profile name is never shown in the chat or sent to a model.
+- **Dollar signs are escaped**, because Streamlit would otherwise read
+  "$359 ... $400" as a maths formula.
+- If the assistant cannot start (a missing key, say), the tab shows a friendly
+  message and the support reference instead of a stack trace.
 
 ---
 
@@ -512,11 +541,11 @@ Two different checks, because they answer different questions:
 |---|---|---|
 | Question | Does the code do what it should? | Is the model's behaviour good enough? |
 | Model | Fake OpenAI, vector store and providers | The real model |
-| Cost / keys | Free, no keys, about 12 seconds for all 435 | A few cents and about two minutes for the 100 router questions; needs `OPENAI_API_KEY` |
+| Cost / keys | Free, no keys, about 18 seconds for all 452 | A few cents and about two minutes for the 100 router questions; needs `OPENAI_API_KEY` |
 | Result | Pass / fail | A score, with the misses listed |
 | Command | `pytest -q` | `python scripts/eval_router.py` |
 
-### Automated tests (435 passed in 12.1 s on the latest run)
+### Automated tests (452 passed in 18.3 s on the latest run)
 
 | Area | What is checked |
 |------|-----------------|
@@ -530,6 +559,7 @@ Two different checks, because they answer different questions:
 | Guardrails | 25 phrasings that must be declined and 25 that must still be answered, the 100 router questions (only the advice and injection ones blocked), every knowledge-base article and glossary entry passes the output rules, card checksum, declined text never echoed or logged, declined questions never reach the router or a model, unsafe answers replaced, ungrounded parts flagged |
 | Router | Menu limited to existing agents, low confidence asks, two agents only when confident, fallback on failure, history truncated, profile never sent |
 | Logging | Session and call ids on every line, one call id per question, the trace tool, and privacy: no API keys, profile names, goals or question text in the logs |
+| AI Assistant tab | Starter questions, an answer with label, sources, data notes and reference, two labels for a two-part answer, warning for a part with no data, declined / clarify / out-of-scope / error replies, history sent without metadata and limited to 6 messages, `$` escaped, unsafe links not linked, duplicate data notes shown once, clear conversation, profile passed (name never shown), start failure is friendly and leaks no key, logs hold lengths and ids but no question text |
 | Support references | Errors show a copyable `session · call` line; an unexpected exception shows no internals |
 
 ### Router eval
@@ -610,6 +640,7 @@ are not automated, so they are evidence, not a regression suite.
 | Typo symbols | An unknown ticker no longer spends an Alpha Vantage call (budget unchanged) |
 | Orchestrator | Single, two-part, clarify and out-of-scope questions on the real model, Pinecone and yfinance. A fan-out question traced end to end under one call id across router, both specialists (in parallel worker threads) and the combine step. Two-part questions: 15 of 15 combined answers accepted by the checks (3 questions x 5 runs). Two real faults found and fixed this way (see below) |
 | Guardrails | Advice, prediction, prompt-injection and card-number questions declined instantly with no model call; normal questions (including "Should I buy a house or rent?", "Is a Roth IRA a good investment?") answered 18 of 18 runs. A live run found one false alarm, an output rule that fired on "whether you should buy a house or rent"; fixed and covered by tests. A price outage on a two-part question set `warnings=ungrounded:market` |
+| AI Assistant tab | Run in the browser pane with the real model: a two-part question (combined answer, disclaimer, 8 sources, reference line), a price plus one-year question (prices shown correctly, data label), and an advice question (declined at once). The browser run showed the same data line twice (fixed); the automated tests found the Clear button missing on the first question (fixed). The very first call hit a 30 s OpenAI timeout and was retried automatically (answer after about 50 s); the price question then took about 7 s and the declined one was instant |
 | Logging | One question traced by call id (5 lines) and a whole session by session id; an unknown id exits with a clear message |
 
 ### Not evaluated yet
@@ -653,7 +684,7 @@ tab has all its backend already.
 | 14 | Router test set (100 questions) and accuracy script (100/100 on the latest full run; see Evaluation) | ✅ Done |
 | 15 | Combining two specialists' answers (orchestrator): run the router, run one or two specialists, combine, share one call id | ✅ Done |
 | 16 | Guardrails: one shared layer for input and output checks (sensitive data, instruction overrides, advice and prediction requests, unsafe answers, parts with no data) | ✅ Done |
-| 17 | UI integration: AI Assistant tab (chat, agent label, sources, starter questions) | ⬜ Not started |
+| 17 | UI integration: AI Assistant tab (chat, agent label, sources, starter questions) | ✅ Done |
 | 18 | UI integration: Markets tab (quote card, price chart, watchlist) | ⬜ Not started |
 | 19 | Portfolio specialist and approval step (Approve / Reject before anything is saved) | ⬜ Not started |
 | 20 | UI integration: Portfolio tab with dashboard (holdings, allocation, warnings, approval card) | ⬜ Not started |
