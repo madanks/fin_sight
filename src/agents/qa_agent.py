@@ -1,8 +1,8 @@
-"""A specialist that answers from the knowledge base, with citations.
+"""Q&A agent: answers from the knowledge base, with citations.
 
-One class, several specialists: a ``RAGSpec`` says which categories to search,
+One class, several specialists: a ``QASpec`` says which categories to search,
 which prompt to use and which disclaimer to show. ``finance_qa`` and
-``tax_education`` below are the same ``RAGSpecialist`` built with two specs.
+``tax_education`` below are the same ``QAAgent`` built with two specs.
 
 Flow: validate the question -> retrieve passages -> ask the LLM to answer
 only from those passages -> keep only real citations -> add the disclaimer.
@@ -62,7 +62,7 @@ ERROR_ANSWER = "Sorry, something went wrong while answering. Please try again in
 
 
 @dataclass(frozen=True)
-class RAGSpec:
+class QASpec:
     """Everything that makes one RAG specialist different from another."""
 
     name: str
@@ -72,7 +72,7 @@ class RAGSpec:
     no_context_answer: str
 
 
-FINANCE_QA = RAGSpec(
+FINANCE_QA = QASpec(
     name="finance_qa",
     categories=tuple(sorted(CATEGORIES - {"taxes"})),
     prompt=FINANCE_PROMPT,
@@ -80,7 +80,7 @@ FINANCE_QA = RAGSpec(
     no_context_answer=FINANCE_NO_CONTEXT,
 )
 
-TAX_EDUCATION = RAGSpec(
+TAX_EDUCATION = QASpec(
     name="tax_education",
     categories=("taxes",),
     prompt=TAX_PROMPT,
@@ -98,10 +98,10 @@ class QAResponse:
     agent: str = ""  # which specialist answered
 
 
-class RAGSpecialist:
+class QAAgent:
     def __init__(
         self,
-        spec: RAGSpec,
+        spec: QASpec,
         settings: Settings | None = None,
         llm: LLMClient | None = None,
         retriever: Retriever | None = None,
@@ -162,9 +162,9 @@ class RAGSpecialist:
         )
 
 
-def finance_qa(**kwargs) -> RAGSpecialist:
-    return RAGSpecialist(FINANCE_QA, **kwargs)
+def finance_qa(**kwargs) -> QAAgent:
+    return QAAgent(FINANCE_QA, **kwargs)
 
 
-def tax_education(**kwargs) -> RAGSpecialist:
-    return RAGSpecialist(TAX_EDUCATION, **kwargs)
+def tax_education(**kwargs) -> QAAgent:
+    return QAAgent(TAX_EDUCATION, **kwargs)

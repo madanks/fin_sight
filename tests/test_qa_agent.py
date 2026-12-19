@@ -2,11 +2,11 @@ from unittest.mock import MagicMock
 
 import yaml
 
-from src.agents.rag_specialist import (
+from src.agents.qa_agent import (
     ERROR_ANSWER,
     FINANCE_QA,
     TAX_EDUCATION,
-    RAGSpecialist,
+    QAAgent,
     finance_qa,
     tax_education,
 )
@@ -39,7 +39,7 @@ def make_agent(hits, reply="A Roth IRA uses after-tax money [1].", spec=FINANCE_
     llm.complete.return_value = reply
     retriever = MagicMock()
     retriever.retrieve.return_value = Retrieval(hits)
-    return RAGSpecialist(spec, settings(), llm=llm, retriever=retriever), llm, retriever
+    return QAAgent(spec, settings(), llm=llm, retriever=retriever), llm, retriever
 
 
 def test_grounded_answer_has_sources_and_disclaimer():
@@ -109,7 +109,7 @@ def test_answer_without_citations_lists_no_sources():
 def test_finance_and_tax_are_one_class_with_disjoint_categories():
     parts = {"settings": settings(), "llm": MagicMock(), "retriever": MagicMock()}
     finance, tax = finance_qa(**parts), tax_education(**parts)
-    assert type(finance) is type(tax) is RAGSpecialist
+    assert type(finance) is type(tax) is QAAgent
     assert finance.spec is FINANCE_QA and tax.spec is TAX_EDUCATION
     assert TAX_EDUCATION.categories == ("taxes",)
     assert "taxes" not in FINANCE_QA.categories and len(FINANCE_QA.categories) == 7
