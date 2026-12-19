@@ -7,6 +7,11 @@ TAX_DISCLAIMER = (
     "and depend on your situation; check with a qualified tax professional."
 )
 
+MARKET_DISCLAIMER = (
+    "Prices may be delayed or cached. For educational purposes only. "
+    "Not financial advice, and not a prediction of future prices."
+)
+
 FULL_DISCLAIMER = (
     "FinSight is an educational tool. It explains financial concepts and shows "
     "illustrative calculations, but it does not know your full situation and "

@@ -51,7 +51,7 @@ router, the other specialists and the approval step are still to come.
 |-------|--------|----------------|
 | UI | `src/web_app/` | Streamlit app: Assistant, Portfolio, Markets and Goals tabs, sidebar, support references |
 | Workflow | `src/workflow/` | Router, running several agents for two-part questions, approval step |
-| Agents | `src/agents/` | Specialists that answer using only their tools and retrieved passages (`qa_agent.py` so far) |
+| Agents | `src/agents/` | Specialists that answer using only their tools and retrieved passages (`qa_agent.py`, `market_agent.py` so far) |
 | Tools | `src/tools/` | Plain Python functions: market data (quotes, history, cache, call budget), later portfolio math and goal math |
 | RAG | `src/rag/` | Load articles → chunk by section → embed → vector store → retrieve → check citations |
 | Core | `src/core/` | Settings, the OpenAI client (`LLMClient`, including tool calling), tool registry, disclaimers, user profiles |
@@ -176,6 +176,30 @@ tools instead of guessing. Code: `src/core/tooling.py` and
   call, so the UI can show which tools were used.
 - Every tool call is logged under the caller's call id (`tool call name=…
   ok=… duration_ms=…`). Argument values are DEBUG only; output is capped.
+
+### Market specialist
+
+`MarketAgent` (`src/agents/market_agent.py`) answers price questions with the
+two market tools. Its rules are enforced in code, not only in the prompt:
+- **No prices from memory.** If no tool call succeeded and the answer states a
+  dollar figure, the answer is replaced with "I couldn't get market data for
+  that right now, so I won't guess at a price."
+- **No answers from memory.** If the model calls no tool at all, its reply is
+  kept only when it is a short clarifying question with no figures ("Which
+  ticker do you mean?"). Anything else (a definition, an opinion, a forecast)
+  is replaced with a fixed decline: one for buy/sell questions, one for
+  predictions, one generic. Buy/sell and prediction questions always get their
+  fixed decline, even if the model's reply is phrased as a question. The decline points to the Q&A assistant for other
+  topics. The log records the kind and length, never the replaced text.
+- **Data labels.** `MarketResponse.data_notes` lists the source and age of every
+  successful lookup (`AAPL · Yahoo Finance · as of 14:02 UTC · live`, plus any
+  fallback notice or out-of-date warning) so the UI always shows them.
+- **No advice or predictions.** The prompt forbids buy/sell/hold, "cheap" or
+  "expensive", and forecasts; the market disclaimer says the same. "Should I buy
+  Tesla?" is declined with an offer to show the price instead.
+- Uses the user's profile for depth and tone (the name is never sent), logs
+  under its own call id per question, and returns a friendly error (with the
+  call id) if anything fails.
 
 ### Market tools for the model
 
@@ -364,7 +388,7 @@ names or question text reach the logs.
 | Logging with session and call ids, trace tool, support references | ✅ Done |
 | Tool calling in `LLMClient` (tool registry, safe executor, round limit) | ✅ Done |
 | Market tools for the model (quote, price history) | ✅ Done |
-| Market specialist | ⬜ Next |
+| Market specialist (`MarketAgent`) | ✅ Done |
 | Markets tab (quote card, chart, watchlist) | ⬜ |
 | Router and Assistant tab | ⬜ |
 | Portfolio specialist and approval step | ⬜ |
