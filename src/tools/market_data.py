@@ -55,8 +55,13 @@ class MarketData:
     def budget_status(self) -> BudgetStatus | None:
         return self._budget.status() if self._budget else None
 
-    def get_quote(self, symbol: object) -> Quote:
-        """Latest price for a ticker. Raises ValidationError or MarketDataError."""
+    def get_quote(self, symbol: object, allow_backup: bool = True) -> Quote:
+        """Latest price for a ticker. Raises ValidationError or MarketDataError.
+
+        ``allow_backup=False`` never calls a provider that spends the daily budget: used when
+        many prices are needed at once (a whole portfolio), so one outage cannot use the day's
+        calls. Cached data (even old) is still served.
+        """
         sym = clean_ticker(symbol)
         return self._get(
             sym,
@@ -65,6 +70,7 @@ class MarketData:
             ttl=None,
             fetch=lambda p: p.quote(sym),
             restore=lambda core, meta: Quote(**core, **meta),
+            allow_backup=allow_backup,
         )
 
     def get_history(self, symbol: object, period: str = "1Y") -> History:
@@ -90,6 +96,7 @@ class MarketData:
         ttl: float | None,
         fetch: Callable[[Provider], Any],
         restore: Callable[..., Any],
+        allow_backup: bool = True,
     ) -> Any:
         with call_context():
             start = time.perf_counter()
@@ -111,6 +118,12 @@ class MarketData:
                 if not provider.available:
                     log.debug("provider skipped name=%s reason=not_configured", provider.name)
                     continue  # e.g. no API key configured
+                if provider.uses_budget and not allow_backup:
+                    log.info(
+                        "provider skipped name=%s reason=backup_not_allowed symbol=%s",
+                        provider.name, symbol,
+                    )
+                    continue
                 if not_found and provider.uses_budget:
                     # Don't spend a scarce daily call on a symbol that looks mistyped.
                     log.info(

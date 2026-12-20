@@ -44,11 +44,15 @@ AGENT_DESCRIPTIONS: dict[str, str] = {
         "ETF, or how its price has moved over a period (1 month to 5 years). It does not cover "
         "currencies, exchange rates, crypto or commodities."
     ),
-    "portfolio": "Analysis of the user's own portfolio and holdings, and edits to it.",
+    "portfolio": (
+        "The user's OWN saved holdings: what their portfolio is worth, their gains, allocation "
+        "and diversification, and adding, changing or removing one of their holdings or "
+        "loading the sample portfolio. Not the price of a stock in general (that is market)."
+    ),
     "goals": "Savings goals: projections and how much to save toward a target.",
 }
 
-DEFAULT_ENABLED = ("finance_qa", "tax_education", "market")
+DEFAULT_ENABLED = ("finance_qa", "tax_education", "market", "portfolio")
 
 DEFAULT_CLARIFY = (
     "Could you tell me a little more about what you'd like to know? For example a finance "

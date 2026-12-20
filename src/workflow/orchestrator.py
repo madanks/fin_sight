@@ -26,19 +26,25 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from src.agents.market_agent import MarketAgent
+from src.agents.portfolio_agent import WAITING_NOTE, PortfolioAgent
 from src.agents.qa_agent import FINANCE_QA, TAX_EDUCATION, QAAgent
-from src.core.config import Settings, get_settings
 from src.core import guardrails
+from src.core.approval import ProposalRegistry, ProposalView
+from src.core.config import Settings, get_settings
 from src.core.disclaimer import (
     MARKET_DISCLAIMER,
+    PORTFOLIO_DISCLAIMER,
     SHORT_DISCLAIMER,
     strip_disclaimers,
     with_disclaimer,
 )
 from src.core.llm import LLMClient
+from src.core.portfolio import PortfolioStore
 from src.core.profile import Profile, profile_prompt_section
 from src.rag.citations import check_citations, renumber_citations
 from src.rag.retriever import Retriever, Source
+from src.tools.market_data import build_market_data
+from src.tools.portfolio_service import PortfolioService
 from src.utils.logging import call_context, get_logger
 from src.workflow.router import Route, Router
 
@@ -75,6 +81,7 @@ class AgentAnswer:
     grounded: bool = False
     error: str | None = None
     duration_ms: int = 0
+    proposals: tuple[ProposalView, ...] = ()  # changes waiting for the user's approval
 
 
 @dataclass(frozen=True)
@@ -89,6 +96,7 @@ class Response:
     grounded: bool = False
     error: str | None = None
     synthesis: str | None = None  # "llm" or "fallback" when two answers were combined
+    proposals: tuple[ProposalView, ...] = ()  # changes waiting for the user's approval
     rule: str | None = None  # the guardrail that fired when kind == "declined"
     warnings: tuple[str, ...] = ()  # e.g. "ungrounded:market": a part had no data behind it
     confidence: float = 0.0
@@ -123,6 +131,17 @@ def market_specialist(agent: MarketAgent) -> Specialist:
         )
 
     return Specialist("Market", MARKET_DISCLAIMER, run)
+
+
+def portfolio_specialist(agent: PortfolioAgent) -> Specialist:
+    def run(question, history, profile, call_id):
+        res = agent.answer(question, history, profile, call_id=call_id)
+        return AgentAnswer(
+            "portfolio", "Portfolio", res.answer, [], list(res.data_notes), res.grounded,
+            res.error, proposals=tuple(res.proposals),
+        )
+
+    return Specialist("Portfolio", PORTFOLIO_DISCLAIMER, run)
 
 
 class Orchestrator:
@@ -253,7 +272,7 @@ class Orchestrator:
         return Response(
             part.answer, agents=(part.agent,), labels=(part.label,), parts=(part,),
             sources=part.sources, data_notes=part.data_notes, grounded=part.grounded,
-            confidence=route.confidence,
+            proposals=part.proposals, confidence=route.confidence,
         )
 
     def _combine(self, question, parts, usable, profile, route) -> Response:
@@ -264,6 +283,7 @@ class Orchestrator:
         )
         notes = [n for p in usable for n in p.data_notes]
         grounded = any(p.grounded for p in usable)
+        proposals = tuple(pr for p in usable for pr in p.proposals)
 
         if len(usable) == 1:  # the other specialist failed: answer what we can, say what is missing
             ok = usable[0]
@@ -272,7 +292,7 @@ class Orchestrator:
             log.warning("one specialist failed; returning the other agent=%s", ok.agent)
             return Response(
                 text, sources=ok.sources, data_notes=notes, grounded=grounded,
-                synthesis=None, **base,
+                proposals=proposals, synthesis=None, **base,
             )
 
         numbered, sources = _renumber(usable)
@@ -282,10 +302,12 @@ class Orchestrator:
         body, how = self._merge(question, bodies, sources, profile)
         body, cited = check_citations(body, len(sources))
         final_sources = [replace(sources[n - 1], number=n) for n in cited]
+        if proposals and WAITING_NOTE not in body:  # the merge must never hide this sentence
+            body = f"{body.rstrip()}\n\n{WAITING_NOTE}"
         text = _with_disclaimers(body, [self._specialists[p.agent].disclaimer for p in usable])
         return Response(
             text, sources=final_sources, data_notes=notes, grounded=grounded,
-            synthesis=how, **base,
+            proposals=proposals, synthesis=how, **base,
         )
 
     def _merge(self, question, bodies, sources, profile) -> tuple[str, str]:
@@ -377,15 +399,33 @@ def _with_disclaimers(body: str, disclaimers: list[str]) -> str:
     return body
 
 
+def build_portfolio_service(
+    settings: Settings | None = None, market: Any = None
+) -> PortfolioService:
+    """The portfolio store, its pending proposals and market prices, shared by the app."""
+    settings = settings or get_settings()
+    return PortfolioService(
+        PortfolioStore(settings=settings), market or build_market_data(settings),
+        ProposalRegistry(),
+    )
+
+
 def build_orchestrator(
     settings: Settings | None = None,
     llm: LLMClient | None = None,
     market: Any = None,
+    portfolio: PortfolioService | None = None,
 ) -> Orchestrator:
-    """The real thing: both Q&A specialists sharing one retriever, plus Market."""
+    """The real thing: both Q&A specialists sharing one retriever, Market and Portfolio.
+
+    Pass the same ``portfolio`` service to the UI, so the approval buttons act on the same
+    pending proposals the Portfolio specialist creates.
+    """
     settings = settings or get_settings()
     llm = llm or LLMClient(settings)
     retriever = Retriever(settings, llm=llm)
+    market = market or build_market_data(settings)
+    portfolio = portfolio or build_portfolio_service(settings, market)
     specialists = {
         "finance_qa": qa_specialist(
             "finance_qa", "Finance Q&A",
@@ -396,6 +436,6 @@ def build_orchestrator(
             QAAgent(TAX_EDUCATION, settings, llm=llm, retriever=retriever),
         ),
         "market": market_specialist(MarketAgent(settings, llm=llm, market=market)),
+        "portfolio": portfolio_specialist(PortfolioAgent(portfolio, settings, llm=llm)),
     }
     return Orchestrator(specialists, settings, llm)
-

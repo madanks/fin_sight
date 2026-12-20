@@ -71,7 +71,7 @@ def test_a_question_gets_an_answer_with_label_sources_and_reference(fake):
     body = texts(at)
     assert "An ETF is a basket [1]." in body and "Answered by Finance Q&A" in body
     assert "Reference: session" in body and "call abc12345" in body
-    assert at.expander[0].label.startswith("Sources (1)")
+    assert any(e.label.startswith("Sources (1)") for e in at.expander)
     fake.answer.assert_called_once()
     question, history, profile = fake.answer.call_args.args
     assert question == "What is an ETF?" and history == [] and profile is None
@@ -138,7 +138,7 @@ def test_declined_clarify_and_out_of_scope_are_plain_replies(fake):
                                                  sources=[])
         at = ask(run(), "hmm")
         assert text in texts(at) and "Answered by" not in texts(at)
-        assert not at.expander and not at.warning
+        assert not [e for e in at.expander if e.label.startswith("Sources")] and not at.warning
 
 
 def test_an_error_answer_shows_the_support_reference(fake):

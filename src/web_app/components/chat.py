@@ -15,6 +15,7 @@ from typing import Any
 import streamlit as st
 
 from src.utils.logging import get_logger
+from src.web_app.components.approval import proposal_to_dict, render_proposals
 from src.web_app.components.layout import FAV_PATH
 from src.web_app.components.support import render_answer_reference, render_error
 
@@ -66,6 +67,7 @@ def message_from_response(response: Any) -> dict[str, Any]:
         ],
         "data_notes": list(dict.fromkeys(response.data_notes)),  # same source and time: once
         "warnings": list(response.warnings),
+        "proposals": [proposal_to_dict(p) for p in response.proposals],
         "call_id": response.call_id,
     }
 
@@ -94,8 +96,11 @@ def render_warnings(message: dict[str, Any]) -> None:
             st.warning(text, icon=":material/info:")
 
 
-def render_message(message: dict[str, Any]) -> None:
-    """Draw one stored message (user or assistant) in the chat."""
+def render_message(message: dict[str, Any], on_decide=None) -> None:
+    """Draw one stored message (user or assistant) in the chat.
+
+    ``on_decide(proposal_id, "approve" | "reject")`` handles the buttons of an approval card.
+    """
     role = message.get("role", "assistant")
     # The assistant speaks with the FinSight favicon instead of Streamlit's default robot.
     avatar = str(FAV_PATH) if role == "assistant" and FAV_PATH.exists() else None
@@ -111,6 +116,7 @@ def render_message(message: dict[str, Any]) -> None:
             st.caption("Answered by " + " + ".join(labels))
         st.markdown(escape_markdown(message["content"]))
         render_warnings(message)
+        render_proposals(message.get("proposals", []), on_decide)
         for note in message.get("data_notes", []):
             st.caption(escape_markdown(f"Data: {note}"))
         render_sources(message.get("sources", []))
