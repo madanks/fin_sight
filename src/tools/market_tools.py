@@ -11,6 +11,7 @@ answer can say so instead of passing it off as live.
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -67,6 +68,13 @@ def quote_result(quote: Quote) -> dict:
     }
 
 
+def _interval(bars) -> str:
+    """'weekly' or 'daily', read from the bars themselves (a limited 5Y history is daily)."""
+    days = sorted(date.fromisoformat(b.date) for b in bars)
+    gaps = sorted((b - a).days for a, b in zip(days, days[1:], strict=False))
+    return "weekly" if gaps and gaps[len(gaps) // 2] >= 5 else "daily"
+
+
 def history_result(history: History) -> dict:
     """A summary of a price history (the full series would swamp the model)."""
     bars = history.bars
@@ -88,7 +96,7 @@ def history_result(history: History) -> dict:
         "high": {"date": high.date, "close": _round(high.close, 4)},
         "low": {"date": low.date, "close": _round(low.close, 4)},
         "data_points": len(bars),
-        "interval": "weekly" if history.period == "5Y" else "daily",
+        "interval": _interval(bars),
         "source": source_name(history.source),
         "data_as_of": history.label,
         "notice": history.notice,

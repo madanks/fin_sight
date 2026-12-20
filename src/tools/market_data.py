@@ -30,6 +30,9 @@ from src.utils.validation import clean_ticker
 log = get_logger(__name__)
 
 HISTORY_TTL_SECONDS = 6 * 3600  # daily bars only change once a day
+# A saved answer that came from the backup (short history, a daily call spent) is checked
+# against the free primary again after this long, so one outage does not pin the short data.
+BACKUP_RECHECK_SECONDS = 600
 _NOT_FOUND_MESSAGE = "No market data found for {symbol}. Check that the symbol is correct."
 _GIVE_UP_MESSAGE = (
     "Couldn't get market data for {symbol} right now. Check the symbol, or try again in a bit."
@@ -94,6 +97,10 @@ class MarketData:
             fresh = self._cache.get_fresh(key, ttl)
             if fresh:
                 source = fresh.value["source"]
+                if self._should_recheck_primary(source, fresh.age_seconds):
+                    renewed = self._recheck_primary(symbol, kind, key, fetch, start)
+                    if renewed is not None:
+                        return renewed
                 self._log_served(kind, symbol, source, "cache", fresh.age_seconds, start)
                 return restore(fresh.value, _meta(fresh, cached=True, stale=False, notice=None))
 
@@ -155,6 +162,31 @@ class MarketData:
             )
             message = _NOT_FOUND_MESSAGE if not_found else _GIVE_UP_MESSAGE
             raise MarketDataError(message.format(symbol=symbol))
+
+    def _should_recheck_primary(self, source: str, age_seconds: float) -> bool:
+        primary = self._providers[0] if self._providers else None
+        return (
+            primary is not None
+            and primary.available
+            and not primary.uses_budget  # only the free provider: never spend a daily call here
+            and source != primary.name
+            and age_seconds >= BACKUP_RECHECK_SECONDS
+        )
+
+    def _recheck_primary(self, symbol, kind, key, fetch, start):
+        """Try the free primary again; return the fresh result, or None to keep the cache."""
+        primary = self._providers[0]
+        try:
+            result = fetch(primary)
+        except Exception as exc:
+            log.info(
+                "primary still failing name=%s kind=%s symbol=%s error=%s; keeping saved data",
+                primary.name, kind, symbol, _describe(exc),
+            )
+            return None
+        entry = self._cache.set(key, result.core())
+        self._log_served(kind, symbol, primary.name, "live", 0, start)
+        return replace(result, fetched_at=entry.fetched_at, notice=None)
 
     @staticmethod
     def _log_served(

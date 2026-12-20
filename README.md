@@ -79,8 +79,9 @@ Green boxes are built; dashed amber boxes are still to come (see
 specialists, gives a routed question one call id, and combines two answers.
 Guardrails check each question before the router and each answer before it is
 shown. The AI Assistant tab uses all of this. The Portfolio and Goals
-specialists and the approval step are still to come, and the Portfolio, Markets
-and Goals tabs are placeholders until their UI integration rows are done.
+specialists and the approval step are still to come, and the Portfolio and Goals
+tabs are placeholders until their UI integration rows are done. The Markets tab
+calls the market data layer directly, with no model.
 
 ### Layers
 
@@ -161,6 +162,38 @@ helpers in `src/web_app/components/chat.py`). It calls
   "$359 ... $400" as a maths formula.
 - If the assistant cannot start (a missing key, say), the tab shows a friendly
   message and the support reference instead of a stack trace.
+
+---
+
+## Markets tab
+
+Look up a stock or ETF without chatting (`src/web_app/pages/markets.py`). It calls
+`MarketData` directly, so it shows the same numbers, data labels and warnings the
+assistant would quote, and it shares the same cache and daily budget.
+
+- **Ticker box** (Enter or "Look up"), **quick picks** (VTI, VOO, AAPL, MSFT,
+  NVDA) and a **period** switch (1M, 6M, 1Y, 5Y) that reloads the chart at once.
+  The last lookup and period are kept when you leave the tab and come back.
+- **Latest price card** with the day's change, and a **price chart** whose axis
+  fits the data (not forced to start at zero).
+- **Period stats:** change over the period, high and low (with their dates), and
+  how many daily or weekly closes the chart holds. These come from the same code
+  the assistant's tools use, so the two never disagree.
+- **Data labels** under the card and the chart: source, time, live or cached, and
+  any notice (for example "Yahoo Finance was unavailable; used Alpha Vantage").
+  Old data gets a warning. When the backup source answered and its history covers
+  less than the period (it holds about 100 daily bars), the change is labelled
+  "Change since <first date>", not "Change over 1Y", and the interval (daily or
+  weekly) is read from the data.
+- **Backup budget line:** "8 of 25 free calls used today", so the rate limit is
+  visible. A mistyped ticker costs no backup call.
+- **Failures:** a bad ticker or an unknown symbol gives one clear message; if only
+  the quote or only the history fails, the other is still shown; an unexpected
+  error shows a friendly message and no internals.
+- The educational disclaimer is at the bottom.
+
+**Not built here:** the watchlist that row 18 first listed. Saving a watchlist is
+saving data, so it waits for the approval step (row 19).
 
 ---
 
@@ -383,7 +416,11 @@ that works:
 
 1. **Fresh cache.** A quote is fresh for 30 minutes (`market.cache_ttl_minutes`).
    History (1M, 6M, 1Y, 5Y) is fresh for 6 hours, since daily bars change once
-   a day. No provider is called.
+   a day. No provider is called. **Exception:** an answer saved from the backup
+   (a short history and a daily call spent) is checked against yfinance again
+   after 10 minutes, so one outage does not pin the short data for 6 hours.
+   That re-check never calls Alpha Vantage; if yfinance still fails, the saved
+   answer is kept.
 2. **yfinance** (primary, no key, no daily limit).
 3. **Alpha Vantage** (backup), only if the daily budget has calls left.
 4. **Stale cache.** If every provider fails, the last good data is returned,
@@ -458,6 +495,11 @@ python scripts/build_index.py --query "What is an ETF?"   # test search
 ```bash
 streamlit run src/web_app/app.py
 ```
+
+Run it with the Python that has the requirements installed (the `.venv` above). If
+`yfinance` is missing there, every price falls back to Alpha Vantage, which gives
+only about 100 daily bars: the Markets tab then says "Change since <date>" instead
+of "Change over 1Y", and the log shows `yfinance failed: ModuleNotFoundError`.
 
 ## Logging and tracing
 
@@ -541,11 +583,11 @@ Two different checks, because they answer different questions:
 |---|---|---|
 | Question | Does the code do what it should? | Is the model's behaviour good enough? |
 | Model | Fake OpenAI, vector store and providers | The real model |
-| Cost / keys | Free, no keys, about 18 seconds for all 452 | A few cents and about two minutes for the 100 router questions; needs `OPENAI_API_KEY` |
+| Cost / keys | Free, no keys, about 31 seconds for all 478 | A few cents and about two minutes for the 100 router questions; needs `OPENAI_API_KEY` |
 | Result | Pass / fail | A score, with the misses listed |
 | Command | `pytest -q` | `python scripts/eval_router.py` |
 
-### Automated tests (452 passed in 18.3 s on the latest run)
+### Automated tests (478 passed in 30.7 s on the latest run)
 
 | Area | What is checked |
 |------|-----------------|
@@ -560,6 +602,8 @@ Two different checks, because they answer different questions:
 | Router | Menu limited to existing agents, low confidence asks, two agents only when confident, fallback on failure, history truncated, profile never sent |
 | Logging | Session and call ids on every line, one call id per question, the trace tool, and privacy: no API keys, profile names, goals or question text in the logs |
 | AI Assistant tab | Starter questions, an answer with label, sources, data notes and reference, two labels for a two-part answer, warning for a part with no data, declined / clarify / out-of-scope / error replies, history sent without metadata and limited to 6 messages, `$` escaped, unsafe links not linked, duplicate data notes shown once, clear conversation, profile passed (name never shown), start failure is friendly and leaks no key, logs hold lengths and ids but no question text |
+| Market data cache | A saved backup answer is re-checked against the primary after 10 minutes (never calling the budgeted backup), kept while the primary is still down, and an answer from the primary is never re-checked |
+| Markets tab | First visit does no lookup; a lookup shows price, change, chart, period stats, data labels and the budget line; quick picks; changing only the period reloads history, and no period click is lost in any order (1Y, 5Y, 1M, ...); a limited history is labelled by the dates it covers; last lookup kept; five bad tickers rejected with no lookup; unknown symbol gives one message; quote fails but history still shown; stale and limited data flagged; provider notice shown; unexpected failure is friendly and leaks no key; start failure shows a support reference; logs hold the period but no typed text |
 | Support references | Errors show a copyable `session · call` line; an unexpected exception shows no internals |
 
 ### Router eval
@@ -641,6 +685,8 @@ are not automated, so they are evidence, not a regression suite.
 | Orchestrator | Single, two-part, clarify and out-of-scope questions on the real model, Pinecone and yfinance. A fan-out question traced end to end under one call id across router, both specialists (in parallel worker threads) and the combine step. Two-part questions: 15 of 15 combined answers accepted by the checks (3 questions x 5 runs). Two real faults found and fixed this way (see below) |
 | Guardrails | Advice, prediction, prompt-injection and card-number questions declined instantly with no model call; normal questions (including "Should I buy a house or rent?", "Is a Roth IRA a good investment?") answered 18 of 18 runs. A live run found one false alarm, an output rule that fired on "whether you should buy a house or rent"; fixed and covered by tests. A price outage on a two-part question set `warnings=ungrounded:market` |
 | AI Assistant tab | Run in the browser pane with the real model: a two-part question (combined answer, disclaimer, 8 sources, reference line), a price plus one-year question (prices shown correctly, data label), and an advice question (declined at once). The browser run showed the same data line twice (fixed); the automated tests found the Clear button missing on the first question (fixed). The very first call hit a 30 s OpenAI timeout and was retried automatically (answer after about 50 s); the price question then took about 7 s and the declined one was instant |
+| Markets tab | Run in the browser pane with live Yahoo Finance data: a VTI quote card and one-year chart (labels, +8.24%, high and low), the same lookup served from cache, a made-up ticker (one clear message, backup budget unchanged at 8 of 25), and the 5Y period (weekly closes, +60.26%). The chart first started its price axis at zero and looked flat; it now fits the data. Changing the period inside the form did nothing until "Look up" was pressed (found by the tests); the period switch now sits outside the form |
+| Markets tab: 1Y and 5Y | Reported as not working. Reproduced on real data with the page's own test harness and found three causes. (1) The app ran from `.venv`, which had no `yfinance`, so every lookup used Alpha Vantage: about 100 daily bars (5 months) shown as "1Y" and "5Y", with 5Y even called weekly. Installed the requirements there. (2) The period switch dropped every second click, because its default changed after each lookup; it now has a fixed key. (3) A short backup answer stayed cached for 6 hours; it is now re-checked against yfinance after 10 minutes. After the fixes, AAPL 1Y gave 251 daily closes and 5Y 261 weekly closes from yfinance, with 0 Alpha Vantage calls |
 | Logging | One question traced by call id (5 lines) and a whole session by session id; an unknown id exits with a clear message |
 
 ### Not evaluated yet
@@ -685,7 +731,7 @@ tab has all its backend already.
 | 15 | Combining two specialists' answers (orchestrator): run the router, run one or two specialists, combine, share one call id | ✅ Done |
 | 16 | Guardrails: one shared layer for input and output checks (sensitive data, instruction overrides, advice and prediction requests, unsafe answers, parts with no data) | ✅ Done |
 | 17 | UI integration: AI Assistant tab (chat, agent label, sources, starter questions) | ✅ Done |
-| 18 | UI integration: Markets tab (quote card, price chart, watchlist) | ⬜ Not started |
+| 18 | UI integration: Markets tab (quote card, price chart, quick picks; the watchlist moves to row 19, which adds the approval step) | ✅ Done |
 | 19 | Portfolio specialist and approval step (Approve / Reject before anything is saved) | ⬜ Not started |
 | 20 | UI integration: Portfolio tab with dashboard (holdings, allocation, warnings, approval card) | ⬜ Not started |
 | 21 | Goals specialist | ⬜ Stretch |

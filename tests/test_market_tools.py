@@ -1,7 +1,7 @@
 """Market tools for the model: results, error translation, and the full tool-calling loop."""
 
 import json
-from datetime import date
+from datetime import date, timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -33,7 +33,10 @@ class Fake:
     def history(self, symbol, period):
         if self.error:
             raise self.error
-        bars = [Bar("2026-01-02", 100.0), Bar("2026-02-02", 130.0), Bar("2026-03-02", 110.0)]
+        # Daily closes, except a 5Y history, which is weekly (like the real provider's).
+        step = 7 if period == "5Y" else 1
+        days = [date(2026, 1, 2) + timedelta(days=step * i) for i in range(3)]
+        bars = [Bar(d.isoformat(), c) for d, c in zip(days, (100.0, 130.0, 110.0), strict=True)]
         return History(symbol, period, bars, "yfinance")
 
 
@@ -66,7 +69,7 @@ def test_history_result_is_a_summary_computed_in_python(tmp_path):
     data = json.loads(out.content)
     assert (data["first_close"], data["last_close"]) == (100.0, 110.0)
     assert data["change_percent"] == 10.0
-    assert data["high"] == {"date": "2026-02-02", "close": 130.0}
+    assert data["high"] == {"date": "2026-01-03", "close": 130.0}
     assert data["low"] == {"date": "2026-01-02", "close": 100.0}
     assert data["data_points"] == 3 and data["interval"] == "daily"
     assert "bars" not in data  # the full series is never sent to the model

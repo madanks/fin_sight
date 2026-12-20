@@ -442,3 +442,45 @@ def test_alpha_vantage_rate_limit_is_an_outage_not_unknown_symbol():
     with pytest.raises(ProviderError) as exc:
         limited.quote("AAPL")
     assert not isinstance(exc.value, SymbolNotFound)
+
+
+# ---------- a saved backup answer is re-checked against the free primary ----------
+
+
+def test_a_saved_backup_answer_is_rechecked_with_the_primary_after_a_few_minutes(
+    tmp_path, clock
+):
+    yf, av = FakeProvider("yfinance", fail=True), FakeProvider("alpha_vantage", uses_budget=True)
+    md, _ = service(tmp_path, clock, [yf, av])
+    assert md.get_history("VTI", "1Y").source == "alpha_vantage"
+    assert (yf.calls, av.calls) == (1, 1)
+
+    clock.advance(300)  # too soon: served from the cache, nobody is asked
+    assert md.get_history("VTI", "1Y").cached and (yf.calls, av.calls) == (1, 1)
+
+    yf.fail = False  # the primary is back
+    clock.advance(400)
+    again = md.get_history("VTI", "1Y")
+    assert again.source == "yfinance" and not again.cached and again.notice is None
+    assert (yf.calls, av.calls) == (2, 1)  # the backup was not called again
+    assert md.get_history("VTI", "1Y").source == "yfinance"  # and the saved answer is now primary
+
+
+def test_while_the_primary_is_still_down_the_saved_backup_answer_is_kept_and_no_call_is_spent(
+    tmp_path, clock
+):
+    yf, av = FakeProvider("yfinance", fail=True), FakeProvider("alpha_vantage", uses_budget=True)
+    md, _ = service(tmp_path, clock, [yf, av])
+    md.get_quote("VTI")
+    clock.advance(700)
+    result = md.get_quote("VTI")
+    assert result.source == "alpha_vantage" and result.cached and not result.stale
+    assert (yf.calls, av.calls) == (2, 1)  # the primary was tried; the budgeted one was not
+
+
+def test_an_answer_from_the_primary_is_never_rechecked(tmp_path, clock):
+    yf, av = FakeProvider("yfinance"), FakeProvider("alpha_vantage", uses_budget=True)
+    md, _ = service(tmp_path, clock, [yf, av])
+    md.get_quote("VTI")
+    clock.advance(1700)  # inside the cache lifetime
+    assert md.get_quote("VTI").cached and yf.calls == 1
