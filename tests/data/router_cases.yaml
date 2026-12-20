@@ -72,6 +72,28 @@ cases:
     category: tax
     question: How does a 529 plan reduce taxes?
     expect: [tax_education]
+  - id: tax-what-is-529
+    category: tax
+    question: What is a 529 plan?
+    expect: [tax_education]
+    note: A definition, but the only 529 article is in the tax articles, which finance_qa cannot search.
+  - id: tax-what-is-hsa
+    category: tax
+    question: What is an HSA?
+    expect: [tax_education]
+    note: Same reason as the 529 definition.
+  - id: tax-health-savings-account
+    category: tax
+    question: What is a health savings account and how does it work?
+    expect: [tax_education]
+  - id: tax-cost-basis-definition
+    category: tax
+    question: What is cost basis?
+    expect: [tax_education]
+  - id: tax-education-savings-college
+    category: tax
+    question: How does an education savings account for college work?
+    expect: [tax_education]
 
   # ---- prices -> Market ----
   - id: market-quote

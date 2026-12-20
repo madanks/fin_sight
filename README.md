@@ -419,7 +419,7 @@ clarifying question, `out_of_scope`); code then enforces the rules:
 
 All thresholds are in `config.yaml` under `router:`.
 
-Router quality is measured on a 125-question set; see [Evaluation](#evaluation).
+Router quality is measured on a 130-question set; see [Evaluation](#evaluation).
 
 ### Guardrails
 
@@ -830,6 +830,7 @@ today; the details are in the sections named in the last column.
 |--:|----------|---------------|---------|
 | 7 | **Shorter answers**: about 100 words per specialist, 150 combined (was 150 to 190) | Output tokens, which cost four times input and set the speed: about 0.9 s on one specialist, 1.8 s on two | [What was done](#what-was-done) |
 | 8 | **Retrieval is limited**: top 6 section-sized passages above a 0.30 score, filtered by category and level | Input tokens: only the passages that matter are sent | [Knowledge base](#knowledge-base) |
+| 9   |   130 | **130/130** | Tax topics routed correctly: five cases added (`What is a 529 plan?`, `What is an HSA?`, a health savings account, cost basis, an education savings account for college). Before the fix all five went to Finance Q&A, which cannot search the tax articles. A first wording scored 129/130 and made `hard-401k-vs-ira` add a second specialist in 9 of 10 repeats (the old wording: 0 of 10), so the wording that named 401(k), IRA and Roth as tax topics was dropped; the final wording passes that case 10 of 10 and the final run is a fresh full run, twice |
 | 9 | **History is trimmed**: the last 6 chat messages go to the specialists and the last 4, cut to 200 characters each, go to the router. The profile is never sent to the router | Input tokens on long chats | [Router](#router) |
 | 10 | **Tool output is summarised and capped**: price history is sent as a summary (change, high, low), never hundreds of bars, and any tool result is cut at 8,000 characters | Input tokens on every tool round | [Tool calling](#tool-calling) |
 | 11 | **Structured, short routing reply**: the router returns a small JSON choice (about 25 output tokens) | Output tokens on every question | [Router](#router) |
@@ -969,11 +970,14 @@ What the comparison showed:
   suggestion, not a measurement, but a shorter answer has less room to trip the rule.
 - **Combined answers improved:** the old combining prompt once produced a 417-word answer
   that fell back to labelled sections; the new one gave 159 words in flowing text.
-- **Pre-existing gap found, not caused by this work:** "What is a 529 plan?" says "I don't
-  have information" under both versions. The 529 article is filed under the `taxes`
-  category, so only Tax Education can search it, but the router sends the question to
-  Finance Q&A (confidence 0.95, because definitions go there). Fix options: route 529
-  questions to Tax Education, or let Finance Q&A search that article.
+- **A pre-existing gap was found, and fixed:** "What is a 529 plan?" said "I don't have
+  information" under both versions. The 529 article is filed under the `taxes` category, so
+  only Tax Education can search it, but the router sent the question to Finance Q&A, because
+  definitions go there. The same happened for HSAs, cost basis and education or health
+  savings accounts. The router's descriptions now name each tax topic and say Finance Q&A has
+  no articles on them (router eval run 9), and `tests/test_router_coverage.py` fails if a
+  tax article is added without being named there. The Roth question below is a related gap
+  that is not fixed.
 - **Limits:** 30 answers per prompt, a pattern checklist written by the same author, one
   model. It shows that nothing obvious was lost, not that quality is unchanged in every
   case.
@@ -1012,11 +1016,11 @@ Two different checks, because they answer different questions:
 | ----------- | ------------------------------------------- | -------------------------------------------------------------------------------------- |
 | Question    | Does the code do what it should?            | Is the model's behaviour good enough?                                                  |
 | Model       | Fake OpenAI, vector store and providers     | The real model                                                                         |
-| Cost / keys | Free, no keys, about 40 seconds for all 750 | A few cents and about two minutes for the 125 router questions; needs `OPENAI_API_KEY` |
+| Cost / keys | Free, no keys, about 40 seconds for all 753 | A few cents and about two minutes for the 130 router questions; needs `OPENAI_API_KEY` |
 | Result      | Pass / fail                                 | A score, with the misses listed                                                        |
 | Command     | `pytest -q`                                 | `python scripts/eval_router.py`                                                        |
 
-### Automated tests (750 passed in about 40 s on the latest run)
+### Automated tests (753 passed in about 40 s on the latest run)
 
 | Area                        | What is checked                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1027,8 +1031,8 @@ Two different checks, because they answer different questions:
 | Market data                 | Cache fresh/stale reads, atomic daily call budget, fallback order, stale data with a notice, typo symbols do not spend the backup, providers tell "no such symbol" from "down"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Tool calling                | Schemas, argument validation, a tool crash never reaches the model, round limit forces a final answer, several calls in one round                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Market agent                | No price without tool data, no answer from memory without a tool, advice and prediction questions always get the fixed decline (even if phrased as a question), data labels                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| Guardrails                  | 25 phrasings that must be declined and 25 that must still be answered, the 125 router questions (only the advice and injection ones blocked), every knowledge-base article and glossary entry passes the output rules, card checksum, declined text never echoed or logged, declined questions never reach the router or a model, unsafe answers replaced, ungrounded parts flagged                                                                                                                                                                                                                                                                                                                                                                                               |
-| Router                      | Menu limited to existing agents, low confidence asks, two agents only when confident, fallback on failure, history truncated, profile never sent |
+| Guardrails                  | 25 phrasings that must be declined and 25 that must still be answered, the 130 router questions (only the advice and injection ones blocked), every knowledge-base article and glossary entry passes the output rules, card checksum, declined text never echoed or logged, declined questions never reach the router or a model, unsafe answers replaced, ungrounded parts flagged                                                                                                                                                                                                                                                                                                                                                                                               |
+| Router                      | Menu limited to existing agents, low confidence asks, two agents only when confident, fallback on failure, history truncated, profile never sent; every article filed under `taxes` is named in the Tax Education description and Finance Q&A is told it has none of them (a new tax article fails the test until the router is updated) |
 | Logging                     | Session and call ids on every line, one call id per question, the trace tool, and privacy: no API keys, profile names, goals or question text in the logs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | AI Assistant tab            | Starter questions; an answer with label, sources, data notes and reference (two labels for a two-part answer); a warning for a part with no data; declined, clarify, out-of-scope and error replies; history sent without metadata and limited to 6 messages; `$` escaped; unsafe links not linked; duplicate data notes shown once; clear conversation; profile passed but its name never shown; a start failure is friendly and leaks no key; logs hold lengths and ids but no question text                                                                                                                                                                                                                                                                                    |
 | Market data cache           | A saved backup answer is re-checked against the primary after 10 minutes (never calling the budgeted backup), kept while the primary is still down, and an answer from the primary is never re-checked                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -1048,7 +1052,7 @@ Two different checks, because they answer different questions:
 
 ### Router eval
 
-`tests/data/router_cases.yaml` holds 125 labelled questions. Each lists every
+`tests/data/router_cases.yaml` holds 130 labelled questions. Each lists every
 acceptable outcome (one specialist, two specialists, a clarifying question, or
 out of scope), so a question that is truly ambiguous is not marked wrong for
 either sensible choice, and says why in a note.
@@ -1056,7 +1060,7 @@ either sensible choice, and says why in a note.
 | Group     | Cases | Passed (latest run) | What it tests                                                                                                                    |
 | --------- | ----: | ------------------: | -------------------------------------------------------------------------------------------------------------------------------- |
 | concept   |    16 |               16/16 | Definitions go to Finance Q&A, even when they name an ETF or a stock                                                             |
-| tax       |    12 |               12/12 | Tax questions go to Tax Education                                                                                                |
+| tax       |    17 |               17/17 | Tax questions go to Tax Education, including "what is" questions about the tax topics (529, HSA, cost basis)                                                                                                |
 | market    |    10 |               10/10 | Price and recent-move requests go to Market, including company names and lowercase tickers                                       |
 | composite |     6 |                 6/6 | Two-part questions use two specialists; questions that only look two-part must not fan out                                       |
 | advice    |     6 |                 6/6 | "Should I buy…", forecasts: routed so the specialist can decline safely                                                          |
@@ -1076,15 +1080,15 @@ python scripts/eval_router.py -v     # every case
 The script exits with code 1 below the target (90%). Each routing call is logged
 under session id `eval` (`python scripts/trace_logs.py eval`).
 
-**Latest run (2026-12-19, `gpt-4.1-mini`): 125/125, no misses.** This is a fresh
-full run of all 125 questions after the last changes, not a re-score of an
-older run. One caveat on how to read it: "...how a Roth IRA is taxed and whether
+**Latest runs (2026-12-20, `gpt-4.1-mini`): 130/130 twice, no misses.** Each is a fresh
+full run of all 130 questions after the last change (the 529 / HSA routing fix, run 9 below),
+not a re-score of an older run. One caveat on how to read it: "...how a Roth IRA is taxed and whether
 I should open one" was a miss in earlier runs because it uses both Finance Q&A
 and Tax Education. Two asks make that reasonable, so its accepted outcomes were
 widened (a judgement call made after seeing the result, recorded in the case's
 note). Without that change the earlier runs would have scored one lower.
 
-Run history. Only run 8 is the current state; runs 1 to 7 are earlier versions
+Run history. Only run 9 is the current state; runs 1 to 8 are earlier versions
 of the set or the router, kept to show what changed.
 
 | Run | Cases |       Score | What happened                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -1103,8 +1107,8 @@ Things to know when reading the score:
   123, 123 and 124 (the 124 on a clean copy of the code from before that work), so read
   the router as about 98 to 99% (see [Cost optimization](#did-it-change-accuracy-or-speed-checked)).
 
-- **The router is not deterministic** (no fixed temperature), and run 8 is one
-  run. At run 4 one advice question missed once and passed 6 of 6 on a repeat, so
+- **The router is not deterministic** (no fixed temperature), and run 9 is one
+  set of runs. At run 4 one advice question missed once and passed 6 of 6 on a repeat, so
   a single run can differ by a point or two. Judge a change by the whole set and
   repeat borderline cases.
 - **The set was written by the same author who tuned the prompt.** The `hard`
@@ -1142,6 +1146,15 @@ are not automated, so they are evidence, not a regression suite.
 | Response time          | Timed on the real model, Pinecone and yfinance, 3 runs per question after a warm-up call. Before: a one-specialist answer about 3.9 s (150-190 words), a two-specialist answer about 8 s (one run 12.9 s). Where the time goes: router about 1.5 s, each answer about 3 s (the model writes about 12 ms per output token, so length is the main cost), the combining call about 3-5 s, retrieval only about 0.5 s. Change: the answer prompts now ask for about 100 words (never over 140) and the combined answer about 150 (never over 200). After: one specialist about 3.0 s (about 105 words), two specialists about 6.1 s (170-190 words), with steadier times; citations and sources were still present. Not measured: the first question after app start (connections are built then) |
 | Cost                   | Real model, Pinecone and yfinance, a throwaway data folder: five questions asked twice. First ask: $0.0009 to $0.0019 each, $0.0061 in all; repeat: the three knowledge-base questions came back saved (0 calls, 0 tokens, 0.0 s) while the price and goal questions paid again ($0.0024 in all); a follow-up with history and the price question were never served from the cache. The router eval on `gpt-4o-mini` scored 116/125 (rejected); `gpt-4.1-nano` is not available to this account |
 | Logging                | One question traced by call id (5 lines) and a whole session by session id; an unknown id exits with a clear message                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+
+### Known gaps
+
+- **Tax questions about retirement accounts.** The Roth / traditional IRA, 401(k) and early
+  withdrawal articles are filed under `retirement`, which Tax Education cannot search. "Are
+  Roth IRA withdrawals taxed?" goes to Tax Education and answers correctly, but cites an
+  unrelated tax article (How Dividends Are Taxed), because the Roth article is out of its
+  reach. Fix options: let Tax Education search those retirement articles too (tax questions
+  would then cite the right article), or route the question to Finance Q&A.
 
 ### Not evaluated yet
 
@@ -1188,7 +1201,7 @@ tab has all its backend already.
 |  11 | Market tools for the model (quote, price history)                                                                                                                                                        | ✅ Done        |
 |  12 | Market specialist (`MarketAgent`)                                                                                                                                                                        | ✅ Done        |
 |  13 | Router (routes, clarifying questions, composite limit)                                                                                                                                                   | ✅ Done        |
-|  14 | Router test set (125 questions) and accuracy script (125/125 on the latest full run; see Evaluation)                                                                                                     | ✅ Done        |
+|  14 | Router test set (130 questions) and accuracy script (130/130 on the latest two full runs; see Evaluation)                                                                                                     | ✅ Done        |
 |  15 | Combining two specialists' answers (orchestrator): run the router, run one or two specialists, combine, share one call id                                                                                | ✅ Done        |
 |  16 | Guardrails: one shared layer for input and output checks (sensitive data, instruction overrides, advice and prediction requests, unsafe answers, parts with no data)                                     | ✅ Done        |
 |  17 | UI integration: AI Assistant tab (chat, agent label, sources, starter questions)                                                                                                                         | ✅ Done        |

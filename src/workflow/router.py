@@ -34,11 +34,14 @@ AGENT_DESCRIPTIONS: dict[str, str] = {
     "finance_qa": (
         "General finance education: what a concept, term or product is (ETF, bond, index "
         "fund, compound interest, diversification, risk), budgeting, saving, investing "
-        "basics, retirement accounts, debt."
+        "basics, retirement accounts, debt. It has no articles on 529 plans, HSAs, cost basis or "
+        "any other tax topic listed under tax_education."
     ),
     "tax_education": (
-        "How taxes work in general: capital gains, tax on dividends, tax-advantaged "
-        "accounts (401(k), IRA, Roth, HSA, 529), tax-loss harvesting."
+        "How taxes work in general, and what these tax topics ARE (it holds the only articles on "
+        "them): capital gains and losses, cost basis, how dividends are taxed, tax brackets and "
+        "marginal rates, deductions vs credits, tax-loss harvesting and the wash sale rule, "
+        "529 education savings plans and HSAs (health savings accounts)."
     ),
     "market": (
         "Live market data for stocks and ETFs only: the current price of a named stock or "
@@ -106,7 +109,9 @@ Specialists:
 Rules:
 - Definitions and "what is / how does X work" questions about investing terms go to
   finance_qa, even when they mention a product like an ETF or a stock. Only a request for a
-  current price or recent price move goes to market.
+  current price or recent price move goes to market. The exception is a topic listed under
+  tax_education (529 plans, HSAs, cost basis, brackets, and so on): a "what is" question about
+  one of those goes to tax_education, because finance_qa has no articles on it.
 - A question about taxes goes to tax_education. A general money question with a tax angle
   goes to the one that fits the main point.
 - Pick two specialists only when the message clearly asks two different things that need
