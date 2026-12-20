@@ -152,7 +152,7 @@ class PortfolioService:
     # ---- deciding (called by the UI buttons only) ----
 
     def approve(self, proposal_id: str, profile_id: str) -> ApprovalResult:
-        approved = self.registry.approve(proposal_id, profile_id)
+        approved = self.registry.approve(proposal_id, profile_id, kind="portfolio")
         try:
             changed = self.store.apply_approved(approved)
         except PortfolioError as exc:

@@ -26,12 +26,14 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from src.agents.market_agent import MarketAgent
+from src.agents.goals_agent import GoalsAgent
 from src.agents.portfolio_agent import WAITING_NOTE, PortfolioAgent
 from src.agents.qa_agent import FINANCE_QA, TAX_EDUCATION, QAAgent
 from src.core import guardrails
 from src.core.approval import ProposalRegistry, ProposalView
 from src.core.config import Settings, get_settings
 from src.core.disclaimer import (
+    GOALS_DISCLAIMER,
     MARKET_DISCLAIMER,
     PORTFOLIO_DISCLAIMER,
     SHORT_DISCLAIMER,
@@ -39,11 +41,13 @@ from src.core.disclaimer import (
     with_disclaimer,
 )
 from src.core.llm import LLMClient
+from src.core.goals import GoalStore
 from src.core.portfolio import PortfolioStore
 from src.core.profile import Profile, profile_prompt_section
 from src.rag.citations import check_citations, renumber_citations
 from src.rag.retriever import Retriever, Source
 from src.tools.market_data import build_market_data
+from src.tools.goal_service import GoalService
 from src.tools.portfolio_service import PortfolioService
 from src.utils.logging import call_context, get_logger
 from src.workflow.router import Route, Router
@@ -131,6 +135,17 @@ def market_specialist(agent: MarketAgent) -> Specialist:
         )
 
     return Specialist("Market", MARKET_DISCLAIMER, run)
+
+
+def goals_specialist(agent: GoalsAgent) -> Specialist:
+    def run(question, history, profile, call_id):
+        res = agent.answer(question, history, profile, call_id=call_id)
+        return AgentAnswer(
+            "goals", "Goals", res.answer, [], list(res.data_notes), res.grounded,
+            res.error, proposals=tuple(res.proposals),
+        )
+
+    return Specialist("Goals", GOALS_DISCLAIMER, run)
 
 
 def portfolio_specialist(agent: PortfolioAgent) -> Specialist:
@@ -410,11 +425,21 @@ def build_portfolio_service(
     )
 
 
+def build_goal_service(
+    settings: Settings | None = None, registry: ProposalRegistry | None = None
+) -> GoalService:
+    """Saved goals and their pending proposals. Pass the portfolio service's registry so one
+    approval desk can decide both kinds of card."""
+    settings = settings or get_settings()
+    return GoalService(GoalStore(settings=settings), registry)
+
+
 def build_orchestrator(
     settings: Settings | None = None,
     llm: LLMClient | None = None,
     market: Any = None,
     portfolio: PortfolioService | None = None,
+    goals: GoalService | None = None,
 ) -> Orchestrator:
     """The real thing: both Q&A specialists sharing one retriever, Market and Portfolio.
 
@@ -426,6 +451,7 @@ def build_orchestrator(
     retriever = Retriever(settings, llm=llm)
     market = market or build_market_data(settings)
     portfolio = portfolio or build_portfolio_service(settings, market)
+    goals = goals or build_goal_service(settings, portfolio.registry)
     specialists = {
         "finance_qa": qa_specialist(
             "finance_qa", "Finance Q&A",
@@ -437,5 +463,6 @@ def build_orchestrator(
         ),
         "market": market_specialist(MarketAgent(settings, llm=llm, market=market)),
         "portfolio": portfolio_specialist(PortfolioAgent(portfolio, settings, llm=llm)),
+        "goals": goals_specialist(GoalsAgent(goals, settings, llm=llm)),
     }
     return Orchestrator(specialists, settings, llm)

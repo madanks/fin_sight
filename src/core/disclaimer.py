@@ -18,6 +18,11 @@ PORTFOLIO_DISCLAIMER = (
     "sell or rebalance."
 )
 
+GOALS_DISCLAIMER = (
+    "These projections use assumed returns, not predictions: real returns vary and can be "
+    "negative. For educational purposes only. Not financial advice."
+)
+
 FULL_DISCLAIMER = (
     "FinSight is an educational tool. It explains financial concepts and shows "
     "illustrative calculations, but it does not know your full situation and "
@@ -33,7 +38,9 @@ def with_disclaimer(answer: str, disclaimer: str = SHORT_DISCLAIMER) -> str:
     return f"{answer.rstrip()}\n\n*{disclaimer}*"
 
 
-KNOWN_DISCLAIMERS = (SHORT_DISCLAIMER, TAX_DISCLAIMER, MARKET_DISCLAIMER, PORTFOLIO_DISCLAIMER)
+KNOWN_DISCLAIMERS = (
+    SHORT_DISCLAIMER, TAX_DISCLAIMER, MARKET_DISCLAIMER, PORTFOLIO_DISCLAIMER, GOALS_DISCLAIMER
+)
 
 
 def strip_disclaimers(answer: str) -> str:

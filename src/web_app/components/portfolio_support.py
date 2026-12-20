@@ -15,7 +15,9 @@ from src.core.config import get_settings
 from src.tools.portfolio_service import PortfolioService, describe
 from src.utils.logging import get_logger
 from src.web_app.components.approval import proposal_to_dict
-from src.workflow.orchestrator import build_portfolio_service
+from src.tools.approval_desk import ApprovalDesk
+from src.tools.goal_service import GoalService
+from src.workflow.orchestrator import build_goal_service, build_portfolio_service
 
 log = get_logger(__name__)
 
@@ -28,7 +30,19 @@ def get_portfolio_service() -> PortfolioService:
     return build_portfolio_service(get_settings())
 
 
-def card_for(service: PortfolioService, proposal) -> dict[str, Any]:
+@st.cache_resource
+def get_goal_service() -> GoalService:
+    """One goal service, sharing the portfolio service's pending proposals."""
+    return build_goal_service(get_settings(), get_portfolio_service().registry)
+
+
+def get_approval_desk() -> ApprovalDesk:
+    """What the Approve and Reject buttons call, for a portfolio or a goal card."""
+    portfolio = get_portfolio_service()
+    return ApprovalDesk(portfolio.registry, {"portfolio": portfolio, "goals": get_goal_service})
+
+
+def card_for(service, proposal) -> dict[str, Any]:
     """The stored form of a proposal's approval card (pending)."""
     return proposal_to_dict(ProposalView(proposal.id, proposal.title, tuple(describe(proposal))))
 

@@ -17,11 +17,11 @@ Rules this agent enforces in code, not just in the prompt:
 from __future__ import annotations
 
 import json
-import re
 import time
 from dataclasses import dataclass, field, replace
 
 from src.agents.market_agent import is_clarifying_question
+from src.agents.proposal_rules import CLAIMS_SAVED, PRICE_CLAIM, WAITING_NOTE
 from src.core.approval import Proposal, ProposalView
 from src.core.config import Settings, get_settings
 from src.core.disclaimer import PORTFOLIO_DISCLAIMER, with_disclaimer
@@ -69,18 +69,6 @@ NOT_SAVED = (
 DECLINE_GENERIC = (
     "I can describe the holdings you've saved (value, gain, allocation) and prepare changes for "
     "your approval. Other finance topics are covered by FinSight's Q&A assistant."
-)
-WAITING_NOTE = (
-    "**Nothing has been saved yet.** Review the change below and choose Approve or Reject."
-)
-
-_PRICE_CLAIM = re.compile(r"\$\s?\d")
-# "I've added", "I have saved", "has been removed", "your portfolio now has" ...
-_CLAIMS_SAVED = re.compile(
-    r"\b(i('ve| have)?|we('ve| have)?)\s+(just\s+)?(added|saved|updated|removed|changed|deleted)\b"
-    r"|\b(has|have) been (added|saved|updated|removed|changed|deleted)\b"
-    r"|\b(is|are) now (in|saved|added|removed)\b",
-    re.I,
 )
 
 
@@ -161,12 +149,12 @@ class PortfolioAgent:
         answer = run.answer
         if not run.calls:
             answer = _without_tools(answer)
-        elif not good and _PRICE_CLAIM.search(answer):
+        elif not good and PRICE_CLAIM.search(answer):
             log.warning("figures stated without tool data agent=%s; answer replaced", NAME)
             answer = NO_DATA_ANSWER
         elif not answer:
             answer = NO_DATA_ANSWER
-        if _CLAIMS_SAVED.search(answer):
+        if CLAIMS_SAVED.search(answer):
             # The agent can only propose, so any "I've added ..." is untrue. Say what is true.
             log.warning("answer claimed a saved change agent=%s; replaced", NAME)
             answer = (

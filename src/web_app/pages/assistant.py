@@ -20,6 +20,7 @@ from src.web_app.components.profile_picker import current_profile, get_profile_s
 from src.web_app.components.portfolio_support import (
     MAX_UPLOAD_BYTES,
     csv_card,
+    get_approval_desk,
     get_portfolio_service,
 )
 from src.web_app.components.support import remember_answer_call, render_error
@@ -52,7 +53,7 @@ def _on_decide(proposal_id: str, decision: str) -> None:
     proposals = [
         p for m in st.session_state.get(CHAT_KEY, []) for p in m.get("proposals", [])
     ]
-    decide(proposals, proposal_id, decision, get_portfolio_service(),
+    decide(proposals, proposal_id, decision, get_approval_desk(),
            profile.id if profile else None)
 
 

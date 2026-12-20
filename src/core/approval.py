@@ -36,9 +36,9 @@ class ApprovalError(Exception):
 class Change:
     """One holding going from ``before`` to ``after`` (None = it did not or will not exist)."""
 
-    symbol: str
-    before: Any  # Holding | None
-    after: Any  # Holding | None
+    symbol: str  # the item's key: a ticker for holdings, the goal's name for goals
+    before: Any  # Holding | Goal | None
+    after: Any  # Holding | Goal | None
 
     @property
     def action(self) -> str:
@@ -55,6 +55,7 @@ class Proposal:
     changes: tuple[Change, ...]
     created_at: float
     expires_at: float
+    kind: str = "portfolio"  # which store may apply it: "portfolio" or "goals"
 
 
 _ISSUE_KEY = object()
@@ -78,12 +79,14 @@ class ProposalRegistry:
         self._pending: dict[str, Proposal] = {}
         self._lock = threading.Lock()
 
-    def create(self, profile_id: str, title: str, changes: list[Change]) -> Proposal:
+    def create(
+        self, profile_id: str, title: str, changes: list[Change], kind: str = "portfolio"
+    ) -> Proposal:
         if not changes:
             raise ApprovalError("There is nothing to change.")
         now = self._clock()
         proposal = Proposal(
-            secrets.token_hex(8), profile_id, title, tuple(changes), now, now + self._ttl
+            secrets.token_hex(8), profile_id, title, tuple(changes), now, now + self._ttl, kind
         )
         with self._lock:
             self._drop_expired(now)
@@ -103,9 +106,15 @@ class ProposalRegistry:
             found = self._pending.get(proposal_id)
         return found if found and found.profile_id == profile_id else None
 
-    def approve(self, proposal_id: str, profile_id: str) -> ApprovedProposal:
-        """Take the proposal out of the registry (so it works once) and mark it approved."""
-        proposal = self._take(proposal_id, profile_id, "approve")
+    def approve(
+        self, proposal_id: str, profile_id: str, kind: str | None = None
+    ) -> ApprovedProposal:
+        """Take the proposal out of the registry (so it works once) and mark it approved.
+
+        ``kind`` is the store asking: a proposal of another kind is refused *without* being
+        taken, so the right store can still apply it.
+        """
+        proposal = self._take(proposal_id, profile_id, "approve", kind)
         log.info("proposal approved id=%s profile=%s", proposal_id, profile_id)
         return ApprovedProposal(proposal, _ISSUE_KEY)
 
@@ -113,11 +122,17 @@ class ProposalRegistry:
         self._take(proposal_id, profile_id, "reject")
         log.info("proposal rejected id=%s profile=%s", proposal_id, profile_id)
 
-    def _take(self, proposal_id: str, profile_id: str, what: str) -> Proposal:
+    def _take(
+        self, proposal_id: str, profile_id: str, what: str, kind: str | None = None
+    ) -> Proposal:
         with self._lock:
             self._drop_expired(self._clock())
             proposal = self._pending.get(proposal_id) if isinstance(proposal_id, str) else None
-            if proposal is None or proposal.profile_id != profile_id:
+            if (
+                proposal is None
+                or proposal.profile_id != profile_id
+                or (kind is not None and proposal.kind != kind)
+            ):
                 log.warning("proposal not found for %s id=%s", what, proposal_id)
                 raise ApprovalError(
                     "That suggestion is no longer available (it may have expired or already "

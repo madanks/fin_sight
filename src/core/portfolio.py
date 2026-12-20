@@ -177,6 +177,8 @@ class PortfolioStore:
         if not isinstance(approved, ApprovedProposal):
             raise TypeError("Holdings can only be changed by an approved proposal.")
         proposal = approved.proposal
+        if approved.proposal.kind != "portfolio":
+            raise PortfolioError("That approval is not for the portfolio.")
         now = time.time()
         with self._connect() as conn:
             for change in proposal.changes:

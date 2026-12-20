@@ -8,6 +8,7 @@ from src.core.approval import ProposalRegistry, ProposalView
 from src.core.portfolio import Holding, PortfolioError, PortfolioStore
 from src.core.profile import Profile
 from src.tools.market_types import MarketDataError
+from src.tools.approval_desk import ApprovalDesk
 from src.tools.portfolio_service import PortfolioService
 from src.utils.logging import setup_logging
 from src.web_app.pages import assistant
@@ -42,6 +43,8 @@ def env(monkeypatch, tmp_path):
     orch = MagicMock()
     monkeypatch.setattr(assistant, "get_orchestrator", lambda: orch)
     monkeypatch.setattr(assistant, "get_portfolio_service", lambda: service)
+    desk = ApprovalDesk(service.registry, {"portfolio": service})
+    monkeypatch.setattr(assistant, "get_approval_desk", lambda: desk)
     monkeypatch.setattr(assistant, "current_profile", lambda store: state["profile"])
     monkeypatch.setattr(assistant, "get_profile_store", lambda: None)
 
@@ -173,3 +176,28 @@ def test_a_bad_csv_is_refused_with_a_message_and_makes_no_proposal(env, data):
     with pytest.raises(PortfolioError):
         assistant.import_message(env.service, "prof-1", data)
     assert len(env.service.registry) == 0 and saved(env) == []
+
+
+# ---------- a goal card in the chat goes to the goal store ----------
+
+
+def test_a_goal_card_is_approved_by_the_goal_store_not_the_portfolio(env, monkeypatch, tmp_path):
+    from src.core.goals import GoalStore
+    from src.tools.approval_desk import ApprovalDesk
+    from src.tools.goal_service import GoalService, describe
+
+    goals = GoalService(GoalStore(tmp_path / "g.db"), env.service.registry)
+    desk = ApprovalDesk(env.service.registry, {"portfolio": env.service, "goals": goals})
+    monkeypatch.setattr(assistant, "get_approval_desk", lambda: desk)
+    proposal = goals.propose_save("prof-1", "House", 50_000, 10, 0, 300, 6)
+    env.orch.answer.return_value = Response(
+        f"I've prepared your goal.\n\n{WAITING_NOTE}", agents=("goals",), labels=("Goals",),
+        proposals=(ProposalView(proposal.id, proposal.title, tuple(describe(proposal))),),
+        call_id="abc12345",
+    )
+    at = ask(env, "Save a House goal")
+    assert goals.goals("prof-1") == []
+    buttons(at)["Approve"].click().run()
+    assert not at.exception
+    assert [g.name for g in goals.goals("prof-1")] == ["House"] and saved(env) == []
+    assert any("Saved: Save the goal 'House'" in s.value for s in at.success)

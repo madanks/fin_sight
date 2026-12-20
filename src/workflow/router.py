@@ -49,10 +49,14 @@ AGENT_DESCRIPTIONS: dict[str, str] = {
         "and diversification, and adding, changing or removing one of their holdings or "
         "loading the sample portfolio. Not the price of a stock in general (that is market)."
     ),
-    "goals": "Savings goals: projections and how much to save toward a target.",
+    "goals": (
+        "Savings goals and plans with a target amount and a time frame: how much to save each "
+        "month, how long it takes to reach a target, whether a plan reaches it, and saving or "
+        "removing a goal. Not a general explanation of saving or investing concepts."
+    ),
 }
 
-DEFAULT_ENABLED = ("finance_qa", "tax_education", "market", "portfolio")
+DEFAULT_ENABLED = ("finance_qa", "tax_education", "market", "portfolio", "goals")
 
 DEFAULT_CLARIFY = (
     "Could you tell me a little more about what you'd like to know? For example a finance "

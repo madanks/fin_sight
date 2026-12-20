@@ -20,6 +20,7 @@ from src.web_app.components.layout import render_page_heading
 from src.web_app.components.portfolio_support import (
     MAX_UPLOAD_BYTES,
     card_for,
+    get_approval_desk,
     get_portfolio_service,
 )
 from src.web_app.components.profile_picker import current_profile, get_profile_store
@@ -40,7 +41,7 @@ CLASS_LABELS = {"stock": "Stocks", "bond": "Bonds", "cash": "Cash", "other": "Ot
 
 def _on_decide(proposal_id: str, decision: str) -> None:
     profile = current_profile(get_profile_store())
-    decide(st.session_state.get(CARDS_KEY, []), proposal_id, decision, get_portfolio_service(),
+    decide(st.session_state.get(CARDS_KEY, []), proposal_id, decision, get_approval_desk(),
            profile.id if profile else None)
 
 

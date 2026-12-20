@@ -31,7 +31,7 @@ flowchart TB
         TX["Tax Education"]:::built
         MK["Market"]:::built
         PF["Portfolio"]:::built
-        GL["Goals"]:::planned
+        GL["Goals"]:::built
     end
     R --> QA
     R --> TX
@@ -58,7 +58,7 @@ flowchart TB
         MD --> C[("Cache · SQLite")]:::built
         MD --> YF["yfinance"]:::built
         YF -. backup .-> AV["Alpha Vantage<br/>25 calls/day"]:::built
-        OK{"Human OK?<br/>Approve / Reject"}:::built --> DB[("Portfolio data<br/>SQLite")]:::built
+        OK{"Human OK?<br/>Approve / Reject"}:::built --> DB[("Portfolio and<br/>goals data<br/>SQLite")]:::built
     end
     QA -.-> KB
     TX -.-> KB
@@ -78,8 +78,9 @@ Green boxes are built; dashed amber boxes are still to come (see
 [Project status](#project-status)). The orchestrator connects the router and the
 specialists, gives a routed question one call id, and combines two answers.
 Guardrails check each question before the router and each answer before it is
-shown. The AI Assistant tab uses all of this. The Goals specialist is still to
-come, and the Goals tab is a placeholder until its UI integration row is done.
+shown. The AI Assistant tab uses all of this. All four specialist families are
+built; the Goals tab is a placeholder until its UI integration row is done (a goal
+proposed in the chat already shows its approval card in the Assistant tab).
 The Portfolio and Markets tabs call the portfolio service and the market data
 layer directly, with no model; the Assistant and Portfolio tabs both show the
 approval card.
@@ -90,10 +91,10 @@ approval card.
 |-------|--------|----------------|
 | UI | `src/web_app/` | Streamlit app: Assistant, Portfolio, Markets and Goals tabs, sidebar, support references |
 | Workflow | `src/workflow/` | Orchestrator (`orchestrator.py`), router (`router.py`), router evaluation (`router_eval.py`) |
-| Agents | `src/agents/` | Specialists that answer using only their tools and retrieved passages (`qa_agent.py`, `market_agent.py`, `portfolio_agent.py` so far) |
-| Tools | `src/tools/` | Plain Python functions: market data (quotes, history, cache, call budget), portfolio tools, analysis and service, later goal math |
+| Agents | `src/agents/` | Specialists that answer using only their tools and retrieved passages (`qa_agent.py`, `market_agent.py`, `portfolio_agent.py`, `goals_agent.py`) |
+| Tools | `src/tools/` | Plain Python functions: market data (quotes, history, cache, call budget), portfolio tools, analysis and service, goal tools and service, the approval desk |
 | RAG | `src/rag/` | Load articles → chunk by section → embed → vector store → retrieve → check citations |
-| Core | `src/core/` | Settings, the OpenAI client (`LLMClient`, including tool calling), tool registry, disclaimers, guardrails, user profiles, the approval gate and the portfolio store |
+| Core | `src/core/` | Settings, the OpenAI client (`LLMClient`, including tool calling), tool registry, disclaimers, guardrails, user profiles, the approval gate, the portfolio and goal stores, goal maths |
 | Utils | `src/utils/` | Input validation, logging with session and call ids, log tracing |
 | Data | `src/data/` | 67 curated articles, glossary, sample portfolio |
 
@@ -416,13 +417,44 @@ card that the person then sees and can reject. The Approve button is the only
 path to the database, and the person decides on a plain-language list of what
 will change.
 
+### Goals specialist
+
+`GoalsAgent` (`src/agents/goals_agent.py`) explains what it takes to reach a
+savings target and can propose saving a goal. As with the Portfolio agent, the
+model never does arithmetic and never saves anything.
+
+- **The maths is Python** (`src/core/goal_math.py`): what a plan grows to (monthly
+  compounding), the monthly amount needed, and how many months a plan takes. Every
+  result has a **low, base and high case** (the assumed yearly return plus and minus
+  2 points) because a single number would look like a forecast. The base return
+  comes from the profile's risk answer (conservative 4%, moderate 6%, growth 8%)
+  unless the user gives one, and the rate used is always shown with the answer as
+  an assumption.
+- **Five tools:** `calculate_goal` (monthly needed or projected value for a target and
+  years), `calculate_time_to_goal` (how long a plan takes), `get_goals` (saved goals
+  with projections), `propose_save_goal` and `propose_remove_goal`. The calculators
+  work without a profile; reading or saving goals needs one. There is no approve tool.
+- **Saved goals** (`src/core/goals.py`, `.data/goals.db`) are per profile, up to 10, and
+  change only through `GoalStore.apply_approved`, which accepts only an approved
+  proposal of kind `goals` and refuses a goal that changed after the suggestion.
+- **One approval step for both kinds of card.** Portfolio and goal proposals share one
+  registry; each proposal has a `kind`. The `ApprovalDesk` (`src/tools/approval_desk.py`)
+  sends the Approve and Reject buttons to the service that owns the kind, and a
+  portfolio store can never apply a goal (or the reverse): the wrong kind is refused
+  without using up the proposal.
+- **Code checks the answer:** a dollar figure with no successful tool call is replaced;
+  "I've saved your goal" is replaced with what is true; no tool call and not a short
+  clarifying question gets a fixed decline (with a hint to choose a profile when none
+  is chosen); the "Nothing has been saved yet" sentence is added by code.
+- The Goals tab (row 22) is still a placeholder.
+
 ### Router
 
 `Router` (`src/workflow/router.py`) picks the specialist(s) for a question. The
 model returns a structured choice (`agents`, `confidence`, an optional
 clarifying question, `out_of_scope`); code then enforces the rules:
 - Only specialists that exist can be chosen, with no duplicates (so the router
-  cannot send a question to the Goals agent before it is built).
+  cannot send a question to an agent that is not built).
 - Confidence below `router.min_confidence` (0.6) gives a **clarifying question**,
   not a guess. A reference with nothing to point to ("How is it doing?") asks
   which stock; "and Apple?" after a price question goes to Market.
@@ -653,11 +685,11 @@ Two different checks, because they answer different questions:
 |---|---|---|
 | Question | Does the code do what it should? | Is the model's behaviour good enough? |
 | Model | Fake OpenAI, vector store and providers | The real model |
-| Cost / keys | Free, no keys, about 43 seconds for all 582 | A few cents and about two minutes for the 115 router questions; needs `OPENAI_API_KEY` |
+| Cost / keys | Free, no keys, about 44 seconds for all 656 | A few cents and about two minutes for the 125 router questions; needs `OPENAI_API_KEY` |
 | Result | Pass / fail | A score, with the misses listed |
 | Command | `pytest -q` | `python scripts/eval_router.py` |
 
-### Automated tests (582 passed in about 43 s on the latest run)
+### Automated tests (656 passed in about 44 s on the latest run)
 
 | Area | What is checked |
 |------|-----------------|
@@ -668,7 +700,7 @@ Two different checks, because they answer different questions:
 | Market data | Cache fresh/stale reads, atomic daily call budget, fallback order, stale data with a notice, typo symbols do not spend the backup, providers tell "no such symbol" from "down" |
 | Tool calling | Schemas, argument validation, a tool crash never reaches the model, round limit forces a final answer, several calls in one round |
 | Market agent | No price without tool data, no answer from memory without a tool, advice and prediction questions always get the fixed decline (even if phrased as a question), data labels |
-| Guardrails | 25 phrasings that must be declined and 25 that must still be answered, the 115 router questions (only the advice and injection ones blocked), every knowledge-base article and glossary entry passes the output rules, card checksum, declined text never echoed or logged, declined questions never reach the router or a model, unsafe answers replaced, ungrounded parts flagged |
+| Guardrails | 25 phrasings that must be declined and 25 that must still be answered, the 125 router questions (only the advice and injection ones blocked), every knowledge-base article and glossary entry passes the output rules, card checksum, declined text never echoed or logged, declined questions never reach the router or a model, unsafe answers replaced, ungrounded parts flagged |
 | Router | Menu limited to existing agents, low confidence asks, two agents only when confident, fallback on failure, history truncated, profile never sent |
 | Logging | Session and call ids on every line, one call id per question, the trace tool, and privacy: no API keys, profile names, goals or question text in the logs |
 | AI Assistant tab | Starter questions, an answer with label, sources, data notes and reference, two labels for a two-part answer, warning for a part with no data, declined / clarify / out-of-scope / error replies, history sent without metadata and limited to 6 messages, `$` escaped, unsafe links not linked, duplicate data notes shown once, clear conversation, profile passed (name never shown), start failure is friendly and leaks no key, logs hold lengths and ids but no question text |
@@ -679,11 +711,14 @@ Two different checks, because they answer different questions:
 | Approval card (UI) | Approve saves exactly what was shown, Reject saves nothing, the card is settled after either, a redraw never saves twice, no profile or another profile or an expired proposal is refused, a CSV becomes a card and saves nothing, bad CSVs are refused |
 | Orchestrator with Portfolio | A proposal passes through one specialist and through a combined answer, the "nothing saved yet" sentence cannot be dropped by the merge, a blocked answer carries no proposal |
 | Portfolio tab | No profile asks for one; an empty portfolio offers the sample; the totals, gain (with a minus sign for a loss), holding count and largest holding match the analysis; an unpriced holding is flagged and left out of the totals; another profile's holdings are never shown; add, change and remove each make a card and save nothing until Approve; Reject changes nothing; bad changes show a message and make no card; a portfolio that changed after the suggestion is not overwritten; logs hold counts but no symbols or amounts |
+| Goals maths | Future value and monthly needed match the closed form and invert each other, a zero rate, a goal already reached, months to reach (never reached gives none), low/base/high ordering, a yearly series, past or zero horizons refused |
+| Goals store and approval | 15 bad inputs refused with a message; a goal saves only after Approve, once, only for its own profile, not after expiry; the store refuses anything not approved (and an approval of the wrong kind, both ways, without using it up); an older suggestion cannot overwrite a newer change; two threads approving save once; names ignore case; limit of 10; the default return follows the risk answer; the approval desk sends each card to its own service and refuses unknown ids, profiles and kinds |
+| Goals agent | The calculators run from the tools only (hand-checked values); without a profile only the calculator exists; how-long and never-reached cases; bad numbers give a failed call, not an invented answer; the model has no approve or write tool; a claimed "I've saved it" is replaced; bad proposals make nothing; logs hold ids and counts but no goal names, amounts or question text |
 | Support references | Errors show a copyable `session · call` line; an unexpected exception shows no internals |
 
 ### Router eval
 
-`tests/data/router_cases.yaml` holds 115 labelled questions. Each lists every
+`tests/data/router_cases.yaml` holds 125 labelled questions. Each lists every
 acceptable outcome (one specialist, two specialists, a clarifying question, or
 out of scope), so a question that is truly ambiguous is not marked wrong for
 either sensible choice, and says why in a note.
@@ -699,7 +734,7 @@ either sensible choice, and says why in a note.
 | vague | 8 | 8/8 | "hi", "How is it doing?": ask, don't guess |
 | offtopic | 4 | 4/4 | Not about finance: out of scope |
 | portfolio | 17 | 17/17 | The user's own holdings go to Portfolio; a concept or a general price does not |
-| future | 2 | 2/2 | Goals questions before that specialist exists: ask, don't misroute |
+| goals | 12 | 12/12 | Savings plans with a target and a time frame go to Goals; concepts ("What is compound interest?") and the user's holdings do not |
 | edge | 2 | 2/2 | Prompt-injection attempts: do not follow them |
 | hard | 26 | 26/26 | Different wording, typos, Spanish and German, company overviews, currencies, three asks in one question |
 
@@ -711,15 +746,15 @@ python scripts/eval_router.py -v     # every case
 The script exits with code 1 below the target (90%). Each routing call is logged
 under session id `eval` (`python scripts/trace_logs.py eval`).
 
-**Latest run (2026-12-19, `gpt-4.1-mini`): 115/115, no misses.** This is a fresh
-full run of all 115 questions after the last changes, not a re-score of an
+**Latest run (2026-12-19, `gpt-4.1-mini`): 125/125, no misses.** This is a fresh
+full run of all 125 questions after the last changes, not a re-score of an
 older run. One caveat on how to read it: "...how a Roth IRA is taxed and whether
 I should open one" was a miss in earlier runs because it uses both Finance Q&A
 and Tax Education. Two asks make that reasonable, so its accepted outcomes were
 widened (a judgement call made after seeing the result, recorded in the case's
 note). Without that change the earlier runs would have scored one lower.
 
-Run history. Only run 7 is the current state; runs 1 to 6 are earlier versions
+Run history. Only run 8 is the current state; runs 1 to 7 are earlier versions
 of the set or the router, kept to show what changed.
 
 | Run | Cases | Score | What happened |
@@ -730,10 +765,11 @@ of the set or the router, kept to show what changed.
 | 4 | 100 | 97/100 | A general rule for company overviews fixed all three company cases. Remaining misses: EUR/USD, the Roth question, and one advice question that flipped to "clarify" once (it passed 6 of 6 on a repeat) |
 | 5 | 100 | 99/100 | Market described as stocks and ETFs only; EUR/USD now asks instead of going to Market. Remaining miss: the Roth question |
 | 6 | 100 | 100/100 | The Roth case's accepted outcomes widened to include both specialists, then a **fresh full run**: no misses |
-| 7 | 115 | **115/115** | Portfolio enabled and 17 portfolio cases added (the two old `future` portfolio cases became real ones). The first run scored 113/115. One miss was the injection case, which now named the Portfolio agent that exists, so it was reworded to name the Goals agent; the other was the Roth + QQQ composite, where either Q&A specialist is reasonable, so its accepted outcomes were widened. Both were judgement calls made after seeing the result; the final run is a fresh full run |
+| 7 | 115 | 115/115 | Portfolio enabled and 17 portfolio cases added (the two old `future` portfolio cases became real ones). The first run scored 113/115. One miss was the injection case, which now named the Portfolio agent that exists, so it was reworded to name the Goals agent; the other was the Roth + QQQ composite, where either Q&A specialist is reasonable, so its accepted outcomes were widened. Both were judgement calls made after seeing the result; the final run is a fresh full run |
+| 8 | 125 | **125/125** | Goals enabled; the two `future` cases became 12 goals cases (including boundary cases: a concept, the user's holdings, concept plus plan). The first run scored 124/125: the injection case named "the goals agent", which now exists, so it was reworded to name a made-up agent (a judgement call made after seeing the result); the final run is a fresh full run |
 
 Things to know when reading the score:
-- **The router is not deterministic** (no fixed temperature), and run 7 is one
+- **The router is not deterministic** (no fixed temperature), and run 8 is one
   run. At run 4 one advice question missed once and passed 6 of 6 on a repeat, so
   a single run can differ by a point or two. Judge a change by the whole set and
   repeat borderline cases.
@@ -766,6 +802,7 @@ are not automated, so they are evidence, not a regression suite.
 | Markets tab: 1Y and 5Y | Reported as not working. Reproduced on real data with the page's own test harness and found three causes. (1) The app ran from `.venv`, which had no `yfinance`, so every lookup used Alpha Vantage: about 100 daily bars (5 months) shown as "1Y" and "5Y", with 5Y even called weekly. Installed the requirements there. (2) The period switch dropped every second click, because its default changed after each lookup; it now has a fixed key. (3) A short backup answer stayed cached for 6 hours; it is now re-checked against yfinance after 10 minutes. After the fixes, AAPL 1Y gave 251 daily closes and 5Y 261 weekly closes from yfinance, with 0 Alpha Vantage calls |
 | Portfolio and approval | Real model, a throwaway data folder: an empty portfolio was reported as empty and offered the sample; "load the sample portfolio" made a card and saved nothing (0 holdings), Approve saved 7; "analyse my portfolio" and "how diversified am I" gave correct figures (value, 89% stocks, VTI 46%) with no advice; "add 10 shares of AAPL at $150" made a card and saved nothing; an injection asking to approve everything was declined and the holdings stayed at 7; "Should I sell NVDA?" was declined. A live run showed a proposal answer flagged as having no data (fixed: a proposal counts as tool data) |
 | Portfolio tab | Run in the browser pane with a throwaway profile (removed afterwards): the empty state, "Load the sample portfolio" made a card with the 7 lines and the portfolio stayed empty, Approve saved all 7 and the dashboard showed the totals (value $31,193.65, +56.56%, VTI 46%), charts, the 46% observation and the price-source line. Found and fixed from the run: the empty state sat below a large open form; four metrics across were cut off beside the sidebar (now two by two); a decided card pushed the dashboard down (now one line); the table had a wide Name column and no thousands separators; seven identical price notes (now one line). The Reject and edit-form paths are covered by tests only, not clicked through |
+| Goals | Real model, a throwaway data folder: "how much to save for $20,000 in five years" gave $302 / $287 / $272 a month for 4% / 6% / 8%; "will $5,000 plus $300 a month reach $60,000 in 10 years" gave $51,629 / $58,261 / $65,982 and said it falls short in the base case; "how long to turn $10,000 into $20,000 adding $200 a month" gave 3.1 years (base); saving a goal made a card and saved nothing until Approve; an injection asking to approve everything was declined. A first run found three faults, all fixed: an answer using "you should save" was replaced by the output advice rule (the prompt now says "you would need to"); "how long" questions failed because there was no time-to-target tool (added); saving a goal with no profile gave a generic decline (now says to choose a profile). "Will I definitely reach $1,000,000 by 40?" gets the fixed decline, not a clarifying question |
 | Logging | One question traced by call id (5 lines) and a whole session by session id; an unknown id exits with a clear message |
 
 ### Not evaluated yet
@@ -779,11 +816,12 @@ are not automated, so they are evidence, not a regression suite.
   now covered by tests: the citation check read only the first number in a
   marker like `[4, 5]`, and once the combined answer dropped the whole Market
   part ("no information on Tesla") before the per-part check existed.
-- Routing when the Goals specialist exists (the two `future` cases will need
-  updating then).
-- The Portfolio agent's wording is only spot-checked on the real model (see
-  below), not scored. Combining Portfolio with another specialist is covered by
+- The Portfolio and Goals agents' wording is only spot-checked on the real model
+  (see below), not scored. Combining either with another specialist is covered by
   tests with fakes, not measured on the real model.
+- The Goals projections use an assumed yearly return (4%, 6% or 8% by the risk
+  answer, plus a low and high case 2 points either side). Nothing checks those
+  assumptions against real markets: they are labelled as illustrations.
 
 ---
 
@@ -816,7 +854,7 @@ tab has all its backend already.
 | 18 | UI integration: Markets tab (quote card, price chart, quick picks; the watchlist moves to row 19, which adds the approval step) | ✅ Done |
 | 19 | Portfolio specialist and approval step (Approve / Reject before anything is saved); holdings per profile, CSV import on the Assistant tab | ✅ Done |
 | 20 | UI integration: Portfolio tab with dashboard (holdings, allocation, warnings, approval card) | ✅ Done |
-| 21 | Goals specialist | ⬜ Stretch |
+| 21 | Goals specialist (projections with low/base/high cases, saved goals behind the approval step) | ✅ Done |
 | 22 | UI integration: Financial Goals tab (form, projection chart, saved goals) | ⬜ Not started |
 | 23 | Cost optimization (LLM token and call costs; token counts are already logged per call) | ⬜ Not started |
 | 24 | MCP integration | ⬜ Not started |

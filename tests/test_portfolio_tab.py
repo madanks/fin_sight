@@ -8,6 +8,7 @@ from src.core.disclaimer import PORTFOLIO_DISCLAIMER
 from src.core.portfolio import Holding, PortfolioStore
 from src.core.profile import Profile
 from src.tools.market_types import MarketDataError, Quote
+from src.tools.approval_desk import ApprovalDesk
 from src.tools.portfolio_service import PortfolioService
 from src.utils.logging import setup_logging
 from src.web_app.pages import portfolio
@@ -36,6 +37,8 @@ def env(monkeypatch, tmp_path):
     service = PortfolioService(PortfolioStore(tmp_path / "p.db"), Market(), ProposalRegistry())
     state = {"profile": ME}
     monkeypatch.setattr(portfolio, "get_portfolio_service", lambda: service)
+    desk = ApprovalDesk(service.registry, {"portfolio": service})
+    monkeypatch.setattr(portfolio, "get_approval_desk", lambda: desk)
     monkeypatch.setattr(portfolio, "current_profile", lambda store: state["profile"])
     monkeypatch.setattr(portfolio, "get_profile_store", lambda: None)
     return service, state, tmp_path
