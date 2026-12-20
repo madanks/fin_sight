@@ -480,3 +480,19 @@ def test_support_info_before_any_question():
 
     assert "last answer usage: none yet" in AppTest.from_function(app).run().code[0].value
 
+
+def test_a_change_to_a_specialists_categories_invalidates_saved_answers(cache):
+    from src.agents.qa_agent import TAX_EDUCATION
+    import src.workflow.orchestrator as orch_mod
+
+    specialists = {"finance_qa": spec("Finance Q&A", ALL_ANSWER(), SHORT_DISCLAIMER)}
+    before, _ = orch_with_cache(agents_route("finance_qa"), specialists, cache)
+    before.answer("What is an ETF?")
+    original = orch_mod.TAX_EDUCATION
+    orch_mod.TAX_EDUCATION = replace(TAX_EDUCATION, categories=("taxes",))
+    try:
+        after, _ = orch_with_cache(agents_route("finance_qa"), specialists, cache)
+    finally:
+        orch_mod.TAX_EDUCATION = original
+    assert after._cache_version != before._cache_version
+    assert not after.answer("What is an ETF?").cached

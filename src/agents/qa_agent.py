@@ -85,7 +85,10 @@ FINANCE_QA = QASpec(
 
 TAX_EDUCATION = QASpec(
     name="tax_education",
-    categories=("taxes",),
+    # The rules for taxing Roth/traditional IRAs, 401(k)s, early withdrawals, RMDs and rollovers
+    # are in the retirement articles, so Tax Education searches both. Finance Q&A still has
+    # retirement but not taxes.
+    categories=("retirement", "taxes"),
     prompt=TAX_PROMPT,
     disclaimer=TAX_DISCLAIMER,
     no_context_answer=TAX_NO_CONTEXT,

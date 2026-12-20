@@ -195,6 +195,7 @@ class Orchestrator:
         if answer_cache is not None:  # anything that can change an answer changes the key
             self._cache_version = "|".join([
                 self._settings.llm.model, _digest(FINANCE_PROMPT, TAX_PROMPT, COMBINE_PROMPT),
+                ",".join(FINANCE_QA.categories) + "/" + ",".join(TAX_EDUCATION.categories),
                 knowledge_signature(self._settings.rag.knowledge_dir),
             ])
 

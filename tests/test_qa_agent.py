@@ -107,20 +107,21 @@ def test_answer_without_citations_lists_no_sources():
     assert res.grounded and res.sources == []
 
 
-def test_finance_and_tax_are_one_class_with_disjoint_categories():
+def test_finance_and_tax_are_one_class_and_only_tax_can_search_taxes():
     parts = {"settings": settings(), "llm": MagicMock(), "retriever": MagicMock()}
     finance, tax = finance_qa(**parts), tax_education(**parts)
     assert type(finance) is type(tax) is QAAgent
     assert finance.spec is FINANCE_QA and tax.spec is TAX_EDUCATION
-    assert TAX_EDUCATION.categories == ("taxes",)
+    assert TAX_EDUCATION.categories == ("retirement", "taxes")
     assert "taxes" not in FINANCE_QA.categories and len(FINANCE_QA.categories) == 7
+    assert "retirement" in FINANCE_QA.categories  # both can explain retirement accounts
     assert FINANCE_QA.prompt != TAX_EDUCATION.prompt
 
 
-def test_tax_specialist_searches_taxes_only_and_uses_tax_disclaimer():
+def test_tax_specialist_searches_taxes_and_retirement_and_uses_tax_disclaimer():
     agent, llm, retriever = make_agent([hit()], spec=TAX_EDUCATION)
     res = agent.answer("How are capital gains taxed?")
-    assert retriever.retrieve.call_args.args[1] == ["taxes"]
+    assert retriever.retrieve.call_args.args[1] == ["retirement", "taxes"]
     assert TAX_DISCLAIMER in res.answer and SHORT_DISCLAIMER not in res.answer
     assert res.agent == "tax_education"
     assert llm.complete.call_args.args[0][0]["content"] == TAX_EDUCATION.prompt

@@ -122,7 +122,7 @@ Finance Q&A and Tax Education are **the same `QAAgent` class built twice**
 
 |                      | Finance Q&A (`finance_qa()`)           | Tax Education (`tax_education()`)                                                                                       |
 | -------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Knowledge base       | 7 non-tax categories                   | `taxes` only                                                                                                            |
+| Knowledge base       | 7 non-tax categories                   | `taxes` and `retirement`                                                                                           |
 | Prompt               | Plain-language finance rules           | Same rules, plus: never tell users how to file or reduce their own tax; say that limits change yearly and vary by state |
 | Disclaimer           | Educational only, not financial advice | Adds "not tax advice, check with a qualified tax professional"                                                          |
 | When nothing matches | Suggests finance topics                | Suggests general tax topics and a tax professional                                                                      |
@@ -976,8 +976,8 @@ What the comparison showed:
   definitions go there. The same happened for HSAs, cost basis and education or health
   savings accounts. The router's descriptions now name each tax topic and say Finance Q&A has
   no articles on them (router eval run 9), and `tests/test_router_coverage.py` fails if a
-  tax article is added without being named there. The Roth question below is a related gap
-  that is not fixed.
+  tax article is added without being named there. The related Roth question (a retrieval gap,
+  not a routing one) is covered under Known gaps.
 - **Limits:** 30 answers per prompt, a pattern checklist written by the same author, one
   model. It shows that nothing obvious was lost, not that quality is unchanged in every
   case.
@@ -1016,11 +1016,11 @@ Two different checks, because they answer different questions:
 | ----------- | ------------------------------------------- | -------------------------------------------------------------------------------------- |
 | Question    | Does the code do what it should?            | Is the model's behaviour good enough?                                                  |
 | Model       | Fake OpenAI, vector store and providers     | The real model                                                                         |
-| Cost / keys | Free, no keys, about 40 seconds for all 753 | A few cents and about two minutes for the 130 router questions; needs `OPENAI_API_KEY` |
+| Cost / keys | Free, no keys, about 40 seconds for all 754 | A few cents and about two minutes for the 130 router questions; needs `OPENAI_API_KEY` |
 | Result      | Pass / fail                                 | A score, with the misses listed                                                        |
 | Command     | `pytest -q`                                 | `python scripts/eval_router.py`                                                        |
 
-### Automated tests (753 passed in about 40 s on the latest run)
+### Automated tests (754 passed in about 40 s on the latest run)
 
 | Area                        | What is checked                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1149,12 +1149,20 @@ are not automated, so they are evidence, not a regression suite.
 
 ### Known gaps
 
-- **Tax questions about retirement accounts.** The Roth / traditional IRA, 401(k) and early
-  withdrawal articles are filed under `retirement`, which Tax Education cannot search. "Are
-  Roth IRA withdrawals taxed?" goes to Tax Education and answers correctly, but cites an
-  unrelated tax article (How Dividends Are Taxed), because the Roth article is out of its
-  reach. Fix options: let Tax Education search those retirement articles too (tax questions
-  would then cite the right article), or route the question to Finance Q&A.
+None open that are known. Two were found by checking real answers and are fixed (see run 9 in
+the router history and the note below).
+
+- **Tax questions about retirement accounts (fixed).** The Roth / traditional IRA, 401(k),
+  early withdrawal, required minimum distribution and rollover articles are filed under
+  `retirement`, which Tax Education could not search, so "Are Roth IRA withdrawals taxed?"
+  was answered correctly but cited an unrelated article (How Dividends Are Taxed). Tax
+  Education now searches `taxes` and `retirement` (`categories=("retirement", "taxes")` in
+  `src/agents/qa_agent.py`); Finance Q&A still searches retirement but not taxes. After the
+  change the Roth question cites "Roth IRA vs. Traditional IRA" and "Early Withdrawals From
+  IRAs", and the 401(k) early-withdrawal and RMD questions cite their own articles. The
+  saved-answer key includes each specialist's categories, so answers saved before the change
+  are not served. Not re-measured: the old-against-new length comparison and the router eval
+  were not re-run after this retrieval change (routing code is unchanged).
 
 ### Not evaluated yet
 
