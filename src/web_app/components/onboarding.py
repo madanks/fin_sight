@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import streamlit as st
 
+from src.core.disclaimer import FULL_DISCLAIMER
 from src.core.profile import MAX_GOALS, MAX_NAME_CHARS, ProfileError, ProfileStore
 from src.utils.logging import get_logger
 from src.web_app.components.layout import html, render_page_heading
@@ -42,6 +43,7 @@ def render_onboarding(store: ProfileStore) -> None:
         "Tell us a little about you",
         "Three quick questions so FinSight can explain things at the right level.",
     )
+    st.caption(FULL_DISCLAIMER)
 
     with st.form("onboarding"):
         name = st.text_input(

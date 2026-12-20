@@ -105,6 +105,7 @@ def _show(raw_symbol: str, period: str) -> None:
     except Exception:
         log.exception("market data could not start")
         render_error(UNAVAILABLE)
+        st.caption(MARKET_DISCLAIMER)
         return
     try:
         symbol = clean_ticker(raw_symbol)

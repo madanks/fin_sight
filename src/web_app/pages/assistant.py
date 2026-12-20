@@ -4,6 +4,7 @@ import streamlit as st
 
 from src.agents.portfolio_agent import WAITING_NOTE
 from src.core.config import get_settings
+from src.core.disclaimer import FULL_DISCLAIMER
 from src.core.portfolio import PortfolioError
 from src.utils.logging import get_logger
 from src.web_app.components.approval import decide
@@ -72,6 +73,7 @@ def _clear_chat() -> None:
 
 def render() -> None:
     render_page_heading(EYEBROW, TITLE, DESCRIPTION)
+    st.caption(FULL_DISCLAIMER)
     profile = current_profile(get_profile_store())
     messages: list = st.session_state.setdefault(CHAT_KEY, [])
 

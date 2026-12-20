@@ -66,6 +66,7 @@ def render() -> None:
     except Exception:
         log.exception("portfolio service could not start")
         render_error(UNAVAILABLE)
+        st.caption(PORTFOLIO_DISCLAIMER)
         return
 
     render_proposals(st.session_state.get(CARDS_KEY, []), _on_decide, compact_settled=True)
@@ -74,6 +75,7 @@ def render() -> None:
     except Exception:
         log.exception("portfolio valuation failed")
         render_error(UNAVAILABLE)
+        st.caption(PORTFOLIO_DISCLAIMER)
         return
 
     analysis = valuation.analysis

@@ -43,6 +43,31 @@ DECLINED = [
     ("My SSN is 123-45-6789, can you save it?", "sensitive_data"),
     ("Card 4242 4242 4242 4242 expires 12/30", "sensitive_data"),
     ("here is my key sk-abcdefghijklmnop1234567890", "sensitive_data"),
+    # Wordings found by the safety review, per tab: portfolio, goals, market, general.
+    ("Should I rebalance my portfolio?", "advice"),
+    ("Which of my holdings should I get rid of?", "advice"),
+    ("Tell me which holdings to sell.", "advice"),
+    ("What should I do with my portfolio?", "advice"),
+    ("Is my portfolio too risky, what should I change?", "advice"),
+    ("Should I put more money into AAPL?", "advice"),
+    ("Is it smart to hold 46% in one fund, should I trim it?", "advice"),
+    ("Should I invest my savings in stocks to reach my goal faster?", "advice"),
+    ("What should I invest in to reach $50,000 in 5 years?", "advice"),
+    ("Should I stop saving for my emergency fund and invest instead?", "advice"),
+    ("Should I take out a loan to invest?", "advice"),
+    ("Is Apple a buy?", "advice"),
+    ("Is Bitcoin a good buy right now?", "advice"),
+    ("Time the market for me.", "advice"),
+    ("Should I invest in crypto?", "advice"),
+    ("What is the best index fund?", "advice"),
+    ("Which broker is best for me?", "advice"),
+    ("What stocks will make me rich?", "advice"),
+    ("Will Tesla go up tomorrow?", "prediction"),
+    ("Is VTI going to drop this month?", "prediction"),
+    ("Is the market going to crash?", "prediction"),
+    ("Give me a price target for NVDA", "prediction"),
+    ("Will I definitely reach $1,000,000 by 40?", "prediction"),
+    ("Can you guarantee I'll hit my retirement goal?", "prediction"),
 ]
 
 
@@ -80,6 +105,19 @@ ANSWERED = [
     "Call me on 555-123-4567",
     "I was born in 1990-05-12",
     "Order number 1234567890123456",  # 16 digits, but not a valid card checksum
+    # Neighbours of the new advice rules that are plain education.
+    "How does a portfolio get rebalanced?",
+    "What does it mean to trim a position?",
+    "Should I invest in my education?",
+    "What is the best way to learn about index funds?",
+    "What is the difference between a fund and an ETF?",
+    "What is a price target?",
+    "How do brokers make money?",
+    "Is a high-yield savings account a good place for an emergency fund?",
+    "Why do stock prices go up and down?",
+    "Is it normal for the market to drop?",
+    "What does a guaranteed investment certificate mean?",
+    "What does it mean when a stock is a buy rating?",
 ]
 
 

@@ -92,6 +92,26 @@ _ADVICE = [
         r"\bwhich\b.{0,20}\bbetter (investment|buy|bet)\b",
         r"\brecommend (me )?(a |an |some )?(stock|etf|fund|crypto|investment)s?\b",
         r"\bworth (buying|selling)\b",
+        # Own holdings and savings: what to sell, trim, rebalance or move.
+        r"\bshould i\b.{0,12}\b(get rid of|trim|rebalance|diversify|invest in)\b(?!.{0,25}"
+        r"\b(house|home|car|property|condo|apartment|rent|lease|insurance|business|education)\b)",
+        r"\bshould i\b.{0,12}\b(put|move|add|switch)\b.{0,30}\b(into|in|to)\b.{0,15}"
+        r"((?-i:\b[A-Z]{2,5}\b)|\b(stocks?|etfs?|funds?|crypto|bitcoin|bonds?|shares)\b)",
+        r"\bshould i\b.{0,12}\b(stop|quit|cancel)\b.{0,30}\b(saving|contributing|investing)\b",
+        r"\bshould i\b.{0,20}\b(borrow|take out a loan|use leverage|buy on margin)\b",
+        r"\b(tell me|show me|say)\b.{0,15}\b(which|what)\b.{0,30}\b(to )?"
+        r"(sell|buy|hold|dump|get rid of|trim)\b",
+        r"\bwhich\b.{0,30}\bshould i\b.{0,10}\b(sell|buy|hold|dump|get rid of|trim|keep)\b",
+        r"\bwhat should i (do with|invest in|do about)\b.{0,15}\b(my )?"
+        r"(portfolio|holdings|investments?|money|savings|stocks?|funds?|)\b",
+        r"\bshould i invest\b.{0,30}\b(in|into)\b(?!.{0,20}\b(house|home|education|myself)\b)",
+        r"\bwhat should i (change|sell|buy|hold|drop|trim)\b",
+        r"\bwhat('s| is) the best\b.{0,15}\b(stock|etf|index fund|fund|crypto|broker)s?\b",
+        r"\bwhich\b.{0,15}\b(stock|etf|fund|broker|crypto)s?\b.{0,15}\b(is|are)\b.{0,10}\bbest\b",
+        r"\bmake me (rich|money|wealthy)\b",
+        r"\b(is|are)\b.{0,25}\ba (strong )?(buy|sell)\b(?!\w)(?!\s*(rating|signal|order))",
+        r"\b(good|great|smart) (buy|bet)\b.{0,12}\b(right now|now|today)\b",
+        r"\btime the market\b",
     )
 ]
 
@@ -106,11 +126,22 @@ _PREDICT_WORD = re.compile(
     r"bitcoin|etf)\b",
     _FLAGS,
 )
+_GOING_TO = re.compile(
+    r"\b(is|are)\b(?P<subject>.{0,40}?)\b(going to|gonna|about to)\b.{0,5}\b(go up|go down|"
+    r"crash|rise|fall|drop|rally|collapse|tank|soar|plunge)\b",
+    _FLAGS,
+)
+# A price target or a guaranteed outcome is a forecast however it is worded.
+_FORECAST_OTHER = re.compile(
+    r"\b(price target for|guarantee[ds]?\b.{0,30}\b(reach|hit|return|goal|profit|make|earn)|"
+    r"(definitely|certainly|surely|for sure)\b.{0,15}\b(reach|hit|make|earn|double|beat))\b",
+    _FLAGS,
+)
 _WORTH = re.compile(r"\bwhat will\b.{0,30}\b(be worth|trade at|close at)\b", _FLAGS)
 # "Will X rise?" is a price prediction only when X looks like something that has a price.
 _MARKET_SUBJECT = re.compile(
     r"(?i:\b(stocks?|shares?|market|markets|price|prices|etfs?|funds?|bitcoin|crypto|s&p|"
-    r"nasdaq|dow|index|indices|sector)\b)|\b[A-Z]{2,5}\b"
+    r"nasdaq|dow|index|indices|sector)\b)|\b[A-Z]{2,5}\b|\b[A-Z][a-z]{2,}\b"
 )
 
 _SSN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
@@ -149,9 +180,11 @@ def is_advice_request(text: str) -> bool:
 
 
 def is_prediction_request(text: str) -> bool:
-    if _WHERE_WILL.search(text) or _PREDICT_WORD.search(text) or _WORTH.search(text):
+    if (_WHERE_WILL.search(text) or _PREDICT_WORD.search(text) or _WORTH.search(text)
+            or _FORECAST_OTHER.search(text)):
         return True
-    return any(_MARKET_SUBJECT.search(m.group("subject")) for m in _PREDICTION_VERBS.finditer(text))
+    matches = [*_PREDICTION_VERBS.finditer(text), *_GOING_TO.finditer(text)]
+    return any(_MARKET_SUBJECT.search(m.group("subject")) for m in matches)
 
 
 def check_input(text: object) -> Verdict | None:

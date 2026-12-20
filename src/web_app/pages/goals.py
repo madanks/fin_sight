@@ -92,6 +92,7 @@ def render() -> None:
     except Exception:
         log.exception("goals could not load")
         render_error(UNAVAILABLE)
+        st.caption(GOALS_DISCLAIMER)
         return
 
     render_proposals(st.session_state.get(CARDS_KEY, []), _on_decide, compact_settled=True)
