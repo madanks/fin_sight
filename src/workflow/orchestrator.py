@@ -67,6 +67,8 @@ Rules:
 - Keep wording about how fresh or delayed a price is.
 - Write one flowing answer: no repeated introductions, and do not mention specialists or that
   answers were combined. Short paragraphs, one per topic, are fine.
+- Be brief: about 150 words in total, never more than 200. Drop repeated background and keep
+  each topic to its key points.
 - Do not add disclaimers; they are added afterwards."""
 
 # A dollar figure or a percentage: these must never appear in a combined answer unless an
