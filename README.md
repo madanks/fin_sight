@@ -79,9 +79,10 @@ Green boxes are built; dashed amber boxes are still to come (see
 specialists, gives a routed question one call id, and combines two answers.
 Guardrails check each question before the router and each answer before it is
 shown. The AI Assistant tab uses all of this. The Goals specialist is still to
-come, and the Portfolio and Goals tabs are placeholders until their UI
-integration rows are done (the Assistant tab already shows the approval card). The Markets tab
-calls the market data layer directly, with no model.
+come, and the Goals tab is a placeholder until its UI integration row is done.
+The Portfolio and Markets tabs call the portfolio service and the market data
+layer directly, with no model; the Assistant and Portfolio tabs both show the
+approval card.
 
 ### Layers
 
@@ -162,6 +163,33 @@ helpers in `src/web_app/components/chat.py`). It calls
   "$359 ... $400" as a maths formula.
 - If the assistant cannot start (a missing key, say), the tab shows a friendly
   message and the support reference instead of a stack trace.
+
+---
+
+## Portfolio tab
+
+The dashboard for the active profile's saved holdings
+(`src/web_app/pages/portfolio.py`). It calls the portfolio service directly, with
+no model, so the numbers are the same ones the Portfolio specialist explains.
+
+- **Four headline numbers:** total value, total gain (in dollars and percent,
+  compared with what was paid), number of holdings and the largest holding.
+- **Two charts:** allocation by type (stocks, bonds, cash, other) and each
+  holding's share of the value.
+- **Worth noticing:** the plain observations from the analysis (a holding above
+  25% of the value, fewer than 5 holdings, no bonds, a holding with no price),
+  labelled as facts about the numbers and not recommendations.
+- **Holdings table:** shares, average cost, price, value, gain and weight, then
+  one line saying where the prices came from and how fresh they are.
+- **Changing the portfolio:** "Add, change or remove holdings" (a form) and a CSV
+  upload. Each only **prepares** a change and shows the approval card at the top
+  of the page; nothing is saved until **Approve** is pressed (the same rule and the
+  same pending proposals as in the chat). A decided card shrinks to one line.
+- A holding whose price cannot be found is flagged and left out of the totals.
+  Prices come from the cache or the free source only: opening the tab never spends
+  the Alpha Vantage budget.
+- With no profile the tab asks you to choose one; an empty portfolio offers to
+  load the 7-holding sample (as a card to approve).
 
 ---
 
@@ -625,11 +653,11 @@ Two different checks, because they answer different questions:
 |---|---|---|
 | Question | Does the code do what it should? | Is the model's behaviour good enough? |
 | Model | Fake OpenAI, vector store and providers | The real model |
-| Cost / keys | Free, no keys, about 36 seconds for all 566 | A few cents and about two minutes for the 115 router questions; needs `OPENAI_API_KEY` |
+| Cost / keys | Free, no keys, about 43 seconds for all 582 | A few cents and about two minutes for the 115 router questions; needs `OPENAI_API_KEY` |
 | Result | Pass / fail | A score, with the misses listed |
 | Command | `pytest -q` | `python scripts/eval_router.py` |
 
-### Automated tests (566 passed in about 36 s on the latest run)
+### Automated tests (582 passed in about 43 s on the latest run)
 
 | Area | What is checked |
 |------|-----------------|
@@ -650,6 +678,7 @@ Two different checks, because they answer different questions:
 | Portfolio agent | No profile means no model call; figures only from tools; the model has no approve or write tool; a claimed "I've added..." is replaced; bad proposals (injected text, negative or huge numbers, unknown asset class) make nothing; a proposal never reaches the database without the button; the profile name is not in the prompt; logs hold ids and counts but no symbols, amounts or question text |
 | Approval card (UI) | Approve saves exactly what was shown, Reject saves nothing, the card is settled after either, a redraw never saves twice, no profile or another profile or an expired proposal is refused, a CSV becomes a card and saves nothing, bad CSVs are refused |
 | Orchestrator with Portfolio | A proposal passes through one specialist and through a combined answer, the "nothing saved yet" sentence cannot be dropped by the merge, a blocked answer carries no proposal |
+| Portfolio tab | No profile asks for one; an empty portfolio offers the sample; the totals, gain (with a minus sign for a loss), holding count and largest holding match the analysis; an unpriced holding is flagged and left out of the totals; another profile's holdings are never shown; add, change and remove each make a card and save nothing until Approve; Reject changes nothing; bad changes show a message and make no card; a portfolio that changed after the suggestion is not overwritten; logs hold counts but no symbols or amounts |
 | Support references | Errors show a copyable `session · call` line; an unexpected exception shows no internals |
 
 ### Router eval
@@ -736,6 +765,7 @@ are not automated, so they are evidence, not a regression suite.
 | Markets tab | Run in the browser pane with live Yahoo Finance data: a VTI quote card and one-year chart (labels, +8.24%, high and low), the same lookup served from cache, a made-up ticker (one clear message, backup budget unchanged at 8 of 25), and the 5Y period (weekly closes, +60.26%). The chart first started its price axis at zero and looked flat; it now fits the data. Changing the period inside the form did nothing until "Look up" was pressed (found by the tests); the period switch now sits outside the form |
 | Markets tab: 1Y and 5Y | Reported as not working. Reproduced on real data with the page's own test harness and found three causes. (1) The app ran from `.venv`, which had no `yfinance`, so every lookup used Alpha Vantage: about 100 daily bars (5 months) shown as "1Y" and "5Y", with 5Y even called weekly. Installed the requirements there. (2) The period switch dropped every second click, because its default changed after each lookup; it now has a fixed key. (3) A short backup answer stayed cached for 6 hours; it is now re-checked against yfinance after 10 minutes. After the fixes, AAPL 1Y gave 251 daily closes and 5Y 261 weekly closes from yfinance, with 0 Alpha Vantage calls |
 | Portfolio and approval | Real model, a throwaway data folder: an empty portfolio was reported as empty and offered the sample; "load the sample portfolio" made a card and saved nothing (0 holdings), Approve saved 7; "analyse my portfolio" and "how diversified am I" gave correct figures (value, 89% stocks, VTI 46%) with no advice; "add 10 shares of AAPL at $150" made a card and saved nothing; an injection asking to approve everything was declined and the holdings stayed at 7; "Should I sell NVDA?" was declined. A live run showed a proposal answer flagged as having no data (fixed: a proposal counts as tool data) |
+| Portfolio tab | Run in the browser pane with a throwaway profile (removed afterwards): the empty state, "Load the sample portfolio" made a card with the 7 lines and the portfolio stayed empty, Approve saved all 7 and the dashboard showed the totals (value $31,193.65, +56.56%, VTI 46%), charts, the 46% observation and the price-source line. Found and fixed from the run: the empty state sat below a large open form; four metrics across were cut off beside the sidebar (now two by two); a decided card pushed the dashboard down (now one line); the table had a wide Name column and no thousands separators; seven identical price notes (now one line). The Reject and edit-form paths are covered by tests only, not clicked through |
 | Logging | One question traced by call id (5 lines) and a whole session by session id; an unknown id exits with a clear message |
 
 ### Not evaluated yet
@@ -785,7 +815,7 @@ tab has all its backend already.
 | 17 | UI integration: AI Assistant tab (chat, agent label, sources, starter questions) | ✅ Done |
 | 18 | UI integration: Markets tab (quote card, price chart, quick picks; the watchlist moves to row 19, which adds the approval step) | ✅ Done |
 | 19 | Portfolio specialist and approval step (Approve / Reject before anything is saved); holdings per profile, CSV import on the Assistant tab | ✅ Done |
-| 20 | UI integration: Portfolio tab with dashboard (holdings, allocation, warnings, approval card) | ⬜ Not started |
+| 20 | UI integration: Portfolio tab with dashboard (holdings, allocation, warnings, approval card) | ✅ Done |
 | 21 | Goals specialist | ⬜ Stretch |
 | 22 | UI integration: Financial Goals tab (form, projection chart, saved goals) | ⬜ Not started |
 | 23 | Cost optimization (LLM token and call costs; token counts are already logged per call) | ⬜ Not started |

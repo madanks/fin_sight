@@ -2,13 +2,11 @@
 
 import streamlit as st
 
-from src.core.config import get_settings
-from src.utils.logging import get_logger
-from src.core.portfolio import PortfolioError
 from src.agents.portfolio_agent import WAITING_NOTE
-from src.core.approval import ProposalView
-from src.tools.portfolio_service import describe
-from src.web_app.components.approval import decide, proposal_to_dict
+from src.core.config import get_settings
+from src.core.portfolio import PortfolioError
+from src.utils.logging import get_logger
+from src.web_app.components.approval import decide
 from src.web_app.components.chat import (
     CHAT_KEY,
     EXAMPLES,
@@ -19,9 +17,13 @@ from src.web_app.components.chat import (
 )
 from src.web_app.components.layout import render_page_heading
 from src.web_app.components.profile_picker import current_profile, get_profile_store
+from src.web_app.components.portfolio_support import (
+    MAX_UPLOAD_BYTES,
+    csv_card,
+    get_portfolio_service,
+)
 from src.web_app.components.support import remember_answer_call, render_error
-from src.tools.portfolio_service import PortfolioService
-from src.workflow.orchestrator import Orchestrator, build_orchestrator, build_portfolio_service
+from src.workflow.orchestrator import Orchestrator, build_orchestrator
 
 log = get_logger(__name__)
 
@@ -36,12 +38,6 @@ INPUT_HINT = "Ask about investing, taxes, or a stock or ETF price"
 UNAVAILABLE = (
     "The assistant isn't available right now. Please try again in a moment."
 )
-
-
-@st.cache_resource
-def get_portfolio_service() -> PortfolioService:
-    """One portfolio service: the Portfolio specialist and the Approve button share it."""
-    return build_portfolio_service(get_settings())
 
 
 @st.cache_resource
@@ -97,9 +93,6 @@ def render() -> None:
         _ask(question, messages, profile)
 
 
-MAX_UPLOAD_BYTES = 100_000
-
-
 def _render_import(profile, messages: list) -> None:
     """Import holdings from a CSV file. It only makes a proposal; the user still approves."""
     with st.expander("Import holdings from a CSV file", icon=":material/upload_file:"):
@@ -128,16 +121,13 @@ def _render_import(profile, messages: list) -> None:
             st.error(str(exc))
 
 
-def import_message(service: PortfolioService, profile_id: str, data: bytes) -> dict:
+def import_message(service, profile_id: str, data: bytes) -> dict:
     """A chat message holding the approval card for an uploaded CSV (nothing is saved)."""
-    proposal = service.propose_csv(profile_id, data.decode("utf-8", errors="replace"))
-    log.info("csv import prepared changes=%d", len(proposal.changes))
-    view = ProposalView(proposal.id, proposal.title, tuple(describe(proposal)))
     return {
         "role": "assistant", "kind": "answer", "agents": ["portfolio"],
         "labels": ["Portfolio"], "sources": [], "data_notes": [], "warnings": [],
         "content": f"I've prepared the import from your file.\n\n{WAITING_NOTE}",
-        "proposals": [proposal_to_dict(view)], "call_id": "",
+        "proposals": [csv_card(service, profile_id, data)], "call_id": "",
     }
 
 

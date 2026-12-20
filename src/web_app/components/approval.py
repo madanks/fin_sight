@@ -49,9 +49,15 @@ def decide(proposals: list[dict[str, Any]], proposal_id: str, decision: str, ser
 
 
 def render_proposals(
-    proposals: list[dict[str, Any]], on_decide: Callable[[str, str], None] | None
+    proposals: list[dict[str, Any]],
+    on_decide: Callable[[str, str], None] | None,
+    compact_settled: bool = False,
 ) -> None:
+    """Draw the cards. ``compact_settled`` shrinks a decided card to its outcome line."""
     for item in proposals:
+        if compact_settled and item["status"] != PENDING:
+            _outcome(item)
+            continue
         with st.container(border=True):
             st.markdown(f"**{item['title']}**")
             for line in item["lines"]:
@@ -69,9 +75,15 @@ def render_proposals(
                     icon=":material/close:", on_click=on_decide, args=(item["id"], "reject"),
                     disabled=on_decide is None,
                 )
-            elif status == APPROVED:
-                st.success(item["note"], icon=":material/check_circle:")
-            elif status == REJECTED:
-                st.caption(item["note"])
             else:
-                st.warning(item["note"], icon=":material/info:")
+                _outcome(item)
+
+
+def _outcome(item: dict[str, Any]) -> None:
+    status = item["status"]
+    if status == APPROVED:
+        st.success(item["note"], icon=":material/check_circle:")
+    elif status == REJECTED:
+        st.caption(item["note"])
+    else:
+        st.warning(item["note"], icon=":material/info:")
