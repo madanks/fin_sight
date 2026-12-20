@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from src.core.config import Settings, get_settings
 from src.core.llm import LLMClient
+from src.core.tracing import traced
 from src.utils.logging import call_context, get_logger
 from src.utils.validation import ValidationError, clean_query
 
@@ -144,6 +145,17 @@ class Router:
         self._llm = llm or LLMClient(self._settings)
         self._enabled = tuple(enabled)
 
+    @traced(
+        "router", "chain",
+        inputs=lambda self, question, history=None: {
+            "question_chars": len(question) if isinstance(question, str) else 0,
+            "history_turns": len(history or []), "enabled": list(self._enabled),
+        },
+        outputs=lambda r: {
+            "kind": r.kind, "agents": list(r.agents), "confidence": round(r.confidence, 2),
+            "fallback": r.fallback,
+        },
+    )
     def route(self, question: object, history: list[dict[str, str]] | None = None) -> Route:
         """Decide who answers. Never raises: a failed routing call falls back to finance_qa."""
         with call_context():

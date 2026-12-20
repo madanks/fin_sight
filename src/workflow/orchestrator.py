@@ -49,6 +49,7 @@ from src.rag.retriever import Retriever, Source
 from src.tools.market_data import build_market_data
 from src.tools.goal_service import GoalService
 from src.tools.portfolio_service import PortfolioService
+from src.core.tracing import traced
 from src.utils.logging import call_context, get_logger
 from src.workflow.router import Route, Router
 
@@ -226,6 +227,21 @@ class Orchestrator:
             response = replace(response, warnings=warnings)
         return response
 
+    @traced(
+        "question", "chain",
+        inputs=lambda self, question, history, profile, call_id: {
+            "question_chars": len(question) if isinstance(question, str) else 0,
+            "history_turns": len(history or []), "has_profile": profile is not None,
+            "call_id": call_id,
+        },
+        outputs=lambda r: {
+            "kind": r.kind, "agents": list(r.agents), "grounded": r.grounded,
+            "sources": len(r.sources), "synthesis": r.synthesis or "none",
+            "rule": r.rule or "none", "warnings": list(r.warnings),
+            "proposals": len(r.proposals), "answer_chars": len(r.answer),
+            "failed": bool(r.error),
+        },
+    )
     def _answer(self, question, history, profile, call_id) -> Response:
         blocked = guardrails.check_input(question)
         if blocked is not None:
@@ -267,6 +283,17 @@ class Orchestrator:
             ]
             return [f.result() for f in futures]
 
+    @traced(
+        "specialist", "chain",
+        inputs=lambda self, name, question, history, profile, call_id: {
+            "agent": name, "question_chars": len(question), "history_turns": len(history or []),
+        },
+        outputs=lambda a: {
+            "agent": a.agent, "grounded": a.grounded, "sources": len(a.sources),
+            "failed": bool(a.error), "answer_chars": len(a.answer),
+            "proposals": len(a.proposals), "duration_ms": a.duration_ms,
+        },
+    )
     def _run_one(self, name, question, history, profile, call_id) -> AgentAnswer:
         spec = self._specialists[name]
         start = time.perf_counter()
@@ -290,6 +317,16 @@ class Orchestrator:
             proposals=part.proposals, confidence=route.confidence,
         )
 
+    @traced(
+        "synthesis", "chain",
+        inputs=lambda self, question, parts, usable, profile, route: {
+            "agents": [p.agent for p in parts], "usable": len(usable),
+        },
+        outputs=lambda r: {
+            "synthesis": r.synthesis or "none", "answer_chars": len(r.answer),
+            "sources": len(r.sources),
+        },
+    )
     def _combine(self, question, parts, usable, profile, route) -> Response:
         agents = tuple(p.agent for p in parts)
         labels = tuple(p.label for p in parts)

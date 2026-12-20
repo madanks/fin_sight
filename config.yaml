@@ -49,6 +49,13 @@ router:
   max_agents: 2
   history_turns: 4 # recent chat messages the router sees, so follow-ups route correctly
 
+observability:
+  # Trace each question in LangSmith (router, specialists, retrieval, tools, model calls).
+  # Needs LANGSMITH_API_KEY in .env; without it tracing stays off. Only ids, counts, token
+  # numbers and timings are sent: never questions, answers, tool arguments or profile data.
+  enabled: true
+  project: finsight
+
 validation:
   max_query_chars: 1000
 

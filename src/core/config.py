@@ -90,10 +90,17 @@ class StorageSettings:
 
 
 @dataclass(frozen=True)
+class ObservabilitySettings:
+    enabled: bool  # trace questions in LangSmith (also needs LANGSMITH_API_KEY)
+    project: str  # the LangSmith project the traces appear in
+
+
+@dataclass(frozen=True)
 class Secrets:
     openai_api_key: str | None = field(default=None, repr=False)
     pinecone_api_key: str | None = field(default=None, repr=False)
     alpha_vantage_api_key: str | None = field(default=None, repr=False)
+    langsmith_api_key: str | None = field(default=None, repr=False)
 
     def require(self, name: str) -> str:
         """Return a secret or raise a clear error telling the user what to set."""
@@ -118,6 +125,7 @@ class Settings:
     validation: ValidationSettings
     storage: StorageSettings
     secrets: Secrets
+    observability: ObservabilitySettings = ObservabilitySettings(False, "finsight")
 
 
 def _section(raw: dict[str, Any], key: str) -> dict[str, Any]:
@@ -137,6 +145,7 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
         val = _section(raw, "validation")
         router = raw.get("router") or {}
         storage = _section(raw, "storage")
+        obs = raw.get("observability") or {}
         pc, fa = vs["pinecone"], vs["numpy"]
 
         settings = Settings(
@@ -187,6 +196,11 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
                 openai_api_key=env.get("OPENAI_API_KEY") or None,
                 pinecone_api_key=env.get("PINECONE_API_KEY") or None,
                 alpha_vantage_api_key=env.get("ALPHA_VANTAGE_API_KEY") or None,
+                langsmith_api_key=env.get("LANGSMITH_API_KEY") or None,
+            ),
+            observability=ObservabilitySettings(
+                enabled=bool(obs.get("enabled", False)),
+                project=str(obs.get("project") or "finsight"),
             ),
         )
     except KeyError as exc:

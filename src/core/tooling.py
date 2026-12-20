@@ -24,6 +24,7 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
+from src.core.tracing import span
 from src.utils.logging import get_logger
 
 log = get_logger(__name__)
@@ -90,7 +91,19 @@ class ToolRegistry:
         return [tool.schema() for tool in self._tools.values()]
 
     def execute(self, name: str, raw_arguments: str | None) -> ToolResult:
-        """Run one tool call from the model. Never raises."""
+        """Run one tool call from the model. Never raises.
+
+        Traced as one step: the tool's name and the argument *names* go in, never the values.
+        """
+        with span("tool." + name, "tool", inputs={"tool_name": name}) as sp:
+            result = self._execute(name, raw_arguments)
+            sp.set(
+                ok=result.ok, error=result.error or "", result_chars=len(result.content),
+                argument_keys=sorted(result.arguments), duration_ms=result.duration_ms,
+            )
+            return result
+
+    def _execute(self, name: str, raw_arguments: str | None) -> ToolResult:
         start = time.perf_counter()
         tool = self._tools.get(name)
         if tool is None:

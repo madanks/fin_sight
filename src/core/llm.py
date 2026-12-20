@@ -21,6 +21,7 @@ from tenacity import (
 
 from src.core.config import Settings, get_settings
 from src.core.tooling import ToolRegistry, ToolResult
+from src.core.tracing import span, usage_outputs
 from src.utils.logging import get_logger
 
 log = get_logger(__name__)
@@ -77,6 +78,15 @@ class LLMClient:
             log.error("llm call failed for good error=%s", type(exc).__name__)
             raise
 
+    def _call(self, kind: str, fn, **info: Any):
+        """Run one model call with retries, as one traced step (counts and tokens only)."""
+        model = self._settings.embeddings.model if kind == "embed" else self._settings.llm.model
+        meta = {"ls_provider": "openai", "ls_model_name": model}
+        with span(f"llm.{kind}", "llm", inputs=info, metadata=meta) as sp:
+            response = self._with_retry(fn)
+            sp.set(**usage_outputs(response))
+            return response
+
     def _options(self) -> dict[str, Any]:
         cfg = self._settings.llm
         opts: dict[str, Any] = {"model": cfg.model, "max_completion_tokens": cfg.max_output_tokens}
@@ -87,8 +97,10 @@ class LLMClient:
     def complete(self, messages: list[dict[str, str]]) -> str:
         """Return the model's text reply for a list of chat messages."""
         start = time.perf_counter()
-        response = self._with_retry(
-            lambda: self.client.chat.completions.create(messages=messages, **self._options())
+        response = self._call(
+            "complete",
+            lambda: self.client.chat.completions.create(messages=messages, **self._options()),
+            messages=len(messages),
         )
         self._log_call("complete", start, response, messages=len(messages))
         return (response.choices[0].message.content or "").strip()
@@ -96,10 +108,12 @@ class LLMClient:
     def complete_structured(self, messages: list[dict[str, str]], schema: type[T]) -> T:
         """Return a reply parsed into a Pydantic model (structured outputs)."""
         start = time.perf_counter()
-        response = self._with_retry(
+        response = self._call(
+            "complete_structured",
             lambda: self.client.chat.completions.parse(
                 messages=messages, response_format=schema, **self._options()
-            )
+            ),
+            messages=len(messages), schema=schema.__name__,
         )
         self._log_call("complete_structured", start, response, messages=len(messages))
         parsed = response.choices[0].message.parsed
@@ -149,10 +163,12 @@ class LLMClient:
             if tool_choice:
                 extra["tool_choice"] = tool_choice
         start = time.perf_counter()
-        response = self._with_retry(
+        response = self._call(
+            "complete_with_tools",
             lambda: self.client.chat.completions.create(
                 messages=convo, **self._options(), **extra
-            )
+            ),
+            messages=len(convo), round=round_no, tools=len(tools or []),
         )
         self._log_call(
             "complete_with_tools", start, response,
@@ -166,8 +182,10 @@ class LLMClient:
             return []
         emb = self._settings.embeddings
         start = time.perf_counter()
-        response = self._with_retry(
-            lambda: self.client.embeddings.create(model=emb.model, input=texts)
+        response = self._call(
+            "embed",
+            lambda: self.client.embeddings.create(model=emb.model, input=texts),
+            texts=len(texts),
         )
         log.debug(
             "llm embed model=%s texts=%d duration_ms=%d",

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from src.core.config import Settings, get_settings
 from src.core.llm import LLMClient
+from src.core.tracing import traced
 from src.rag.chunker import chunk_articles
 from src.rag.citations import check_citations
 from src.rag.knowledge import load_articles
@@ -125,6 +126,17 @@ class Retriever:
         if self._store.count() == 0:
             self.build_index()
 
+    @traced(
+        "retrieve", "retriever",
+        inputs=lambda self, question, categories=None, level=None: {
+            "question_chars": len(question), "level": level or "any",
+            "categories": [categories] if isinstance(categories, str) else list(categories or []),
+        },
+        outputs=lambda r: {
+            "hits": len(r.hits), "best_score": round(r.hits[0].score, 3) if r.hits else 0.0,
+            "preferred_level": r.preferred_level or "none",
+        },
+    )
     def retrieve(
         self,
         question: str,
