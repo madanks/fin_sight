@@ -14,6 +14,7 @@ from typing import Any
 
 import streamlit as st
 
+from src.core.disclaimer import strip_disclaimers
 from src.utils.logging import get_logger
 from src.web_app.components.approval import proposal_to_dict, render_proposals
 from src.web_app.components.layout import FAV_PATH
@@ -57,7 +58,8 @@ def message_from_response(response: Any) -> dict[str, Any]:
     """Turn an orchestrator ``Response`` into a storable assistant message."""
     return {
         "role": "assistant",
-        "content": response.answer,
+        # The chat shows no disclaimer lines; the sidebar footer carries the notice.
+        "content": strip_disclaimers(response.answer),
         "kind": response.kind,
         "agents": list(response.agents),
         "labels": list(response.labels),

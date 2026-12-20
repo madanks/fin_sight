@@ -214,3 +214,12 @@ def test_the_assistant_uses_the_finsight_icon_and_the_user_keeps_the_default(fak
     # Streamlit serves an image avatar as a media file; the default avatar is not an image.
     assert str(bot.avatar).endswith(".png") and "media" in str(bot.avatar)
     assert not str(user.avatar).endswith(".png")
+
+
+def test_answers_in_the_chat_carry_no_disclaimer_line(fake):
+    from src.core.disclaimer import SHORT_DISCLAIMER, with_disclaimer
+
+    fake.answer.return_value = make_response(with_disclaimer("An ETF is a basket [1]."))
+    at = ask(run(), "What is an ETF?")
+    assert "An ETF is a basket" in texts(at)
+    assert SHORT_DISCLAIMER not in texts(at) and "Not financial advice" not in texts(at)

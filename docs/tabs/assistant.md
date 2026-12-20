@@ -15,8 +15,10 @@ helpers in `src/web_app/components/chat.py`). It calls
   the origin article). Only passages the answer cites are listed.
 - **Data labels:** each price shows its source and time, once even when two
   lookups share them. A part with no data shows a warning.
-- **Disclaimer** inside the answer text, **a reference line**
-  (`session · call`) under every answer, and the sidebar "Support info" shows
+- **No disclaimer line inside answers.** The page shows one educational notice under the
+  heading and the sidebar footer carries another; the specialists still add their disclaimer
+  to the `Response`, and the chat strips it. **A reference line**
+  (`session · call`) sits under every answer, and the sidebar "Support info" shows
   the last answer's call id.
 - **Fixed replies** (declined, clarify, out of scope) look like normal replies
   without sources; an error shows the friendly message with the copyable
