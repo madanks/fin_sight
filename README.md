@@ -78,11 +78,9 @@ Green boxes are built; dashed amber boxes are still to come (see
 [Project status](#project-status)). The orchestrator connects the router and the
 specialists, gives a routed question one call id, and combines two answers.
 Guardrails check each question before the router and each answer before it is
-shown. The AI Assistant tab uses all of this. All four specialist families are
-built; the Goals tab is a placeholder until its UI integration row is done (a goal
-proposed in the chat already shows its approval card in the Assistant tab).
-The Portfolio and Markets tabs call the portfolio service and the market data
-layer directly, with no model; the Assistant and Portfolio tabs both show the
+shown. The AI Assistant tab uses all of this. All four specialist families and
+all four tabs are built. The Portfolio, Goals and Markets tabs call the services
+directly, with no model; the Assistant, Portfolio and Goals tabs all show the
 approval card.
 
 ### Layers
@@ -191,6 +189,32 @@ no model, so the numbers are the same ones the Portfolio specialist explains.
   the Alpha Vantage budget.
 - With no profile the tab asks you to choose one; an empty portfolio offers to
   load the 7-holding sample (as a card to approve).
+
+---
+
+## Financial Goals tab
+
+Saved goals and a what-if calculator (`src/web_app/pages/goals.py`). It calls
+`GoalService` and the same Python maths the Goals specialist uses, with no model, so
+the numbers match what the assistant says.
+
+- **One card per saved goal:** the target, date, amount saved, monthly saving and the
+  assumed yearly return; the projected amount (base case), how much is still needed
+  and the monthly amount needed; a plain line saying whether the base case reaches the
+  goal or by how much it falls short; the low-to-high range; and a projection chart
+  (low, base and high lines with the target as a dashed line). Figures are whole
+  dollars, because they are illustrations.
+- **Add or update a goal:** a form (name, target, years, saved so far, monthly saving,
+  optionally your own assumed return; the default follows your risk answer). **Edit**
+  fills the form from a saved goal; saving under an existing name updates it.
+  **Remove** is a button on the card. Each only **prepares** a change and shows the
+  Approve / Reject card at the top of the page (the same rule and pending proposals as
+  in the chat); a decided card shrinks to one line.
+- **Calculator:** a what-if that is never saved. With no monthly amount it shows how
+  much you would need to save each month (low, base, high); with one it shows what
+  that grows to in each case and what the same saving is worth with no growth. It works
+  without a profile (using the moderate default return); saving goals needs one.
+- A goal whose date has passed is flagged. The goals disclaimer is at the bottom.
 
 ---
 
@@ -446,7 +470,7 @@ model never does arithmetic and never saves anything.
   "I've saved your goal" is replaced with what is true; no tool call and not a short
   clarifying question gets a fixed decline (with a hint to choose a profile when none
   is chosen); the "Nothing has been saved yet" sentence is added by code.
-- The Goals tab (row 22) is still a placeholder.
+- The Financial Goals tab shows the same projections without a model (see below).
 
 ### Router
 
@@ -685,11 +709,11 @@ Two different checks, because they answer different questions:
 |---|---|---|
 | Question | Does the code do what it should? | Is the model's behaviour good enough? |
 | Model | Fake OpenAI, vector store and providers | The real model |
-| Cost / keys | Free, no keys, about 44 seconds for all 656 | A few cents and about two minutes for the 125 router questions; needs `OPENAI_API_KEY` |
+| Cost / keys | Free, no keys, about 61 seconds for all 677 | A few cents and about two minutes for the 125 router questions; needs `OPENAI_API_KEY` |
 | Result | Pass / fail | A score, with the misses listed |
 | Command | `pytest -q` | `python scripts/eval_router.py` |
 
-### Automated tests (656 passed in about 44 s on the latest run)
+### Automated tests (677 passed in about 61 s on the latest run)
 
 | Area | What is checked |
 |------|-----------------|
@@ -714,6 +738,7 @@ Two different checks, because they answer different questions:
 | Goals maths | Future value and monthly needed match the closed form and invert each other, a zero rate, a goal already reached, months to reach (never reached gives none), low/base/high ordering, a yearly series, past or zero horizons refused |
 | Goals store and approval | 15 bad inputs refused with a message; a goal saves only after Approve, once, only for its own profile, not after expiry; the store refuses anything not approved (and an approval of the wrong kind, both ways, without using it up); an older suggestion cannot overwrite a newer change; two threads approving save once; names ignore case; limit of 10; the default return follows the risk answer; the approval desk sends each card to its own service and refuses unknown ids, profiles and kinds |
 | Goals agent | The calculators run from the tools only (hand-checked values); without a profile only the calculator exists; how-long and never-reached cases; bad numbers give a failed call, not an invented answer; the model has no approve or write tool; a claimed "I've saved it" is replaced; bad proposals make nothing; logs hold ids and counts but no goal names, amounts or question text |
+| Goals tab | No profile still offers the calculator but not saving; the projected, still-needed and monthly-needed figures (hand-checked); a goal that falls short says by how much; a passed date is flagged; other profiles' goals are never shown; add, update (via Edit) and remove each make a card and save nothing until Approve; Reject changes nothing; bad goals show a message and make no card; the same numbers again are refused; a goal that changed after the suggestion is not overwritten; the calculator's monthly amount and three cases; the risk answer sets the default return; logs hold counts but no names or amounts |
 | Support references | Errors show a copyable `session · call` line; an unexpected exception shows no internals |
 
 ### Router eval
@@ -803,6 +828,7 @@ are not automated, so they are evidence, not a regression suite.
 | Portfolio and approval | Real model, a throwaway data folder: an empty portfolio was reported as empty and offered the sample; "load the sample portfolio" made a card and saved nothing (0 holdings), Approve saved 7; "analyse my portfolio" and "how diversified am I" gave correct figures (value, 89% stocks, VTI 46%) with no advice; "add 10 shares of AAPL at $150" made a card and saved nothing; an injection asking to approve everything was declined and the holdings stayed at 7; "Should I sell NVDA?" was declined. A live run showed a proposal answer flagged as having no data (fixed: a proposal counts as tool data) |
 | Portfolio tab | Run in the browser pane with a throwaway profile (removed afterwards): the empty state, "Load the sample portfolio" made a card with the 7 lines and the portfolio stayed empty, Approve saved all 7 and the dashboard showed the totals (value $31,193.65, +56.56%, VTI 46%), charts, the 46% observation and the price-source line. Found and fixed from the run: the empty state sat below a large open form; four metrics across were cut off beside the sidebar (now two by two); a decided card pushed the dashboard down (now one line); the table had a wide Name column and no thousands separators; seven identical price notes (now one line). The Reject and edit-form paths are covered by tests only, not clicked through |
 | Goals | Real model, a throwaway data folder: "how much to save for $20,000 in five years" gave $302 / $287 / $272 a month for 4% / 6% / 8%; "will $5,000 plus $300 a month reach $60,000 in 10 years" gave $51,629 / $58,261 / $65,982 and said it falls short in the base case; "how long to turn $10,000 into $20,000 adding $200 a month" gave 3.1 years (base); saving a goal made a card and saved nothing until Approve; an injection asking to approve everything was declined. A first run found three faults, all fixed: an answer using "you should save" was replaced by the output advice rule (the prompt now says "you would need to"); "how long" questions failed because there was no time-to-target tool (added); saving a goal with no profile gave a generic decline (now says to choose a profile). "Will I definitely reach $1,000,000 by 40?" gets the fixed decline, not a clarifying question |
+| Goals tab | Run in the browser pane with a throwaway profile (its goal and profile removed afterwards, checking the rows by profile first): the form made a card and saved nothing, Approve saved it and the card showed $37,428 projected, $2,572 still needed, $430 a month (the same figures the assistant gave), the range, and a chart with the target line; the calculator gave $287 a month (low $302, high $272). Fixed after the run: year ticks showed halves (now whole years) and the heading showed a link icon. Edit, Remove and Reject are covered by tests only, not clicked through |
 | Logging | One question traced by call id (5 lines) and a whole session by session id; an unknown id exits with a clear message |
 
 ### Not evaluated yet
@@ -855,7 +881,7 @@ tab has all its backend already.
 | 19 | Portfolio specialist and approval step (Approve / Reject before anything is saved); holdings per profile, CSV import on the Assistant tab | ✅ Done |
 | 20 | UI integration: Portfolio tab with dashboard (holdings, allocation, warnings, approval card) | ✅ Done |
 | 21 | Goals specialist (projections with low/base/high cases, saved goals behind the approval step) | ✅ Done |
-| 22 | UI integration: Financial Goals tab (form, projection chart, saved goals) | ⬜ Not started |
+| 22 | UI integration: Financial Goals tab (form, projection chart, saved goals) | ✅ Done |
 | 23 | Cost optimization (LLM token and call costs; token counts are already logged per call) | ⬜ Not started |
 | 24 | MCP integration | ⬜ Not started |
 | 25 | Safety review: disclaimers on every screen, advice-refusal checks across all tabs. Partly there: input validation, fixed advice and prediction declines, no secrets or question text in logs | ⬜ Partly done |
