@@ -26,6 +26,7 @@ answer cites its sources and is labelled as education, not advice.
 - [Setup](#setup)
 - [Logging and tracing](#logging-and-tracing)
 - [Observability: tracing agents with LangSmith](#observability-tracing-agents-with-langsmith)
+- [Cost optimization](#cost-optimization)
 - [Testing](#testing)
 - [Evaluation](#evaluation)
 - [Project status](#project-status)
@@ -110,7 +111,7 @@ Assistant, Portfolio and Financial Goals tabs all show the Approve / Reject card
 | Agents   | `src/agents/`   | Specialists that answer using only their tools and retrieved passages (`qa_agent.py`, `market_agent.py`, `portfolio_agent.py`, `goals_agent.py`)                                                                                  |
 | Tools    | `src/tools/`    | Plain Python functions: market data (quotes, history, cache, call budget), portfolio tools, analysis and service, goal tools and service, the approval desk                                                                       |
 | RAG      | `src/rag/`      | Load articles → chunk by section → embed → vector store → retrieve → check citations                                                                                                                                              |
-| Core     | `src/core/`     | Settings, the OpenAI client (`LLMClient`, including tool calling), tool registry, disclaimers, guardrails, user profiles, the approval gate, the portfolio and goal stores, goal maths, optional LangSmith tracing (`tracing.py`) |
+| Core     | `src/core/`     | Settings, the OpenAI client (`LLMClient`, including tool calling), tool registry, disclaimers, guardrails, user profiles, the approval gate, the portfolio and goal stores, goal maths, optional LangSmith tracing (`tracing.py`), the per-question token and cost meter (`usage.py`), saved answers (`answer_cache.py`) |
 | Utils    | `src/utils/`    | Input validation, logging with session and call ids, log tracing                                                                                                                                                                  |
 | Data     | `src/data/`     | 67 curated articles, glossary, sample portfolio                                                                                                                                                                                   |
 
@@ -801,6 +802,191 @@ Adding a step: wrap a function with `@traced("name", inputs=..., outputs=...)` o
 
 ---
 
+## Cost optimization
+
+A question costs about **a tenth of a cent** (one specialist) to **two tenths** (two
+specialists) on `gpt-4.1-mini`, so the aim here was to make cost *visible*, cut the waste
+that can be cut safely, and say plainly what was tried and rejected.
+
+### Every approach, at a glance
+
+Cost was designed in from the start and then measured. Each row is something the code does
+today; the details are in the sections named in the last column.
+
+**A. Avoid the model call entirely**
+
+| # | Approach | What it saves | Details |
+|--:|----------|---------------|---------|
+| 1 | **Guardrails run first, in plain code.** A card number, an injection attempt, a "should I buy..." or a forecast request is declined with a fixed reply before the router | The router call, the specialist call and the embedding for every declined question | [Guardrails](#guardrails) |
+| 2 | **Clarify and out-of-scope come straight from the router**: no specialist runs | The whole specialist step and its retrieval | [Orchestrator](#orchestrator) |
+| 3 | **Nothing found means no model call.** If retrieval finds no passage above the score cut-off, the answer is a fixed "no information" reply | The answer call | [Request flow](#request-flow-qa-example) |
+| 4 | **Saved answers for repeats** of a knowledge-base question (same reader, first message only) | Router, embedding and answer: 3.5 to 6.3 s and about $0.001 each, down to 0 | [Rules that keep saved answers safe](#rules-that-keep-saved-answers-safe) |
+| 5 | **Market data is cached first** (30 min for quotes, 6 h for history), so a repeat lookup calls no provider | The provider call, and the Alpha Vantage daily budget | [Rate limits and caching](#rate-limits-and-caching) |
+| 6 | **The model never does maths.** Totals, gains, projections, monthly amounts and price changes are Python | Reasoning tokens, retries and wrong numbers | [Tool calling](#tool-calling) |
+
+**B. Make each model call smaller**
+
+| # | Approach | What it saves | Details |
+|--:|----------|---------------|---------|
+| 7 | **Shorter answers**: about 100 words per specialist, 150 combined (was 150 to 190) | Output tokens, which cost four times input and set the speed: about 0.9 s on one specialist, 1.8 s on two | [What was done](#what-was-done) |
+| 8 | **Retrieval is limited**: top 6 section-sized passages above a 0.30 score, filtered by category and level | Input tokens: only the passages that matter are sent | [Knowledge base](#knowledge-base) |
+| 9 | **History is trimmed**: the last 6 chat messages go to the specialists and the last 4, cut to 200 characters each, go to the router. The profile is never sent to the router | Input tokens on long chats | [Router](#router) |
+| 10 | **Tool output is summarised and capped**: price history is sent as a summary (change, high, low), never hundreds of bars, and any tool result is cut at 8,000 characters | Input tokens on every tool round | [Tool calling](#tool-calling) |
+| 11 | **Structured, short routing reply**: the router returns a small JSON choice (about 25 output tokens) | Output tokens on every question | [Router](#router) |
+| 12 | **Hard limits**: 1,200 output tokens per call, at most 4 tool rounds, then a final answer is forced; retries only for temporary errors, at most 3 | A runaway loop or an expensive failure | [Tool calling](#tool-calling) |
+
+**C. Make fewer calls**
+
+| # | Approach | What it saves | Details |
+|--:|----------|---------------|---------|
+| 13 | **One specialist passes through unchanged**, with no extra "polish" call | One call on most questions | [Orchestrator](#orchestrator) |
+| 14 | **Fan-out only for clearly two-part questions** (confidence 0.75 or more, never more than 2 specialists), then **one** combining call; if it is rejected the answers are joined with no further call | Up to two specialist calls and a re-write | [Router](#router) |
+| 15 | **Mistyped tickers cost nothing**: an unknown symbol skips the budgeted backup provider | Alpha Vantage calls (25 a day) | [Rate limits and caching](#rate-limits-and-caching) |
+| 16 | **Portfolio and Goals tabs call the services directly with no model**, using cached or free prices only | A full model call for every dashboard view; the backup budget | [Portfolio tab](#portfolio-tab) |
+
+**D. Measure, then decide**
+
+| # | Approach | What it gives | Details |
+|--:|----------|---------------|---------|
+| 17 | **Per-question usage meter**: tokens and an estimated dollar cost in the log, on the response and in Support info | One number for "what did that answer cost?" | [Seeing the cost](#seeing-the-cost) |
+| 18 | **Tokens and model name on every LangSmith step** (tracing is off unless a key is set) | Cost per step, and the slow or expensive step found from a trace | [Observability](#observability-tracing-agents-with-langsmith) |
+| 19 | **A router model setting plus `--router-model` in the eval script** | A cheaper router can be tried and scored without changing the config | [Tried and not kept](#tried-and-not-kept) |
+| 20 | **Rejected after measuring**: `gpt-4o-mini` for routing (116/125, nine wrong routes), `gpt-4.1-nano` (not available to the account), a shorter router prompt, fewer passages | Cost was not bought with correctness | [Tried and not kept](#tried-and-not-kept) |
+| 21 | **Timed before and after** each change on the real model, three runs per question | Claims that are numbers, not guesses | [Where the tokens go](#where-the-tokens-go) |
+
+### Seeing the cost
+
+Every model call reports its tokens to the question it belongs to
+(`src/core/usage.py`). Worker threads of the same question share one tally.
+
+- The log gets one line per question: `usage calls=3 input_tokens=1618 output_tokens=135
+  embed_tokens=0 cost_usd=0.000863` (the older per-call lines and the LangSmith traces carry
+  the same token counts).
+- `Response.usage` holds the tally, and the sidebar **Support info** shows the last answer's:
+  `last answer usage: 1,618 in / 135 out tokens, about $0.0009`, or `saved answer, no model
+  call, $0`.
+- Prices are list prices in `config.yaml` under `pricing:` (dollars per million tokens).
+  Dollars are an **estimate**: a model with no price listed still counts tokens but shows no
+  dollar figure, and cached-input discounts are not applied.
+
+### Where the tokens go
+
+Measured on the real model with the meter (first ask, no cache):
+
+| Question | Tokens in / out | About | Time |
+|----------|----------------|------:|-----:|
+| "What is an ETF?" (Finance Q&A) | 1,618 / 135 | $0.0009 | 3.5 s |
+| Capital gains (Tax Education) | 1,701 / 185 | $0.0010 | 4.2 s |
+| ETF and capital gains (two specialists, combined) | 2,917 / 468 | $0.0019 | 6.3 s |
+| Latest price of VTI (Market) | 2,063 / 104 | $0.0010 | 5.2 s |
+| Monthly saving for a $20,000 goal (Goals) | 2,955 / 112 | $0.0014 | 4.0 s |
+
+The router's prompt is about 900 input tokens on *every* question, over half of a
+one-specialist question's input. The answer itself is the next cost, and output tokens cost
+four times as much as input.
+
+### What was done
+
+1. **Shorter answers** (see Response time in the checks below): about 100 words per
+   specialist and 150 combined, instead of 150 to 190. Fewer output tokens, faster answers.
+2. **Saved answers for repeats** (`src/core/answer_cache.py`, `cache.answers` in
+   `config.yaml`). A repeat of a knowledge-base question comes back with **no router call, no
+   embedding and no answer call**: 0 tokens, $0, about 0.0 s (measured: 3.5 s, 4.2 s and 6.3 s
+   before; the five questions above cost $0.0061 once and $0.0024 when asked again, because
+   only the price and goal questions pay again).
+3. **A router model setting** (`router.model`, default off). It lets the routing call use a
+   different model. It exists so the cheaper-model idea below could be measured.
+
+### Rules that keep saved answers safe
+
+- **Only Finance Q&A and Tax Education answers are saved** (`CACHEABLE_AGENTS`), including
+  the two combined. Prices, portfolios and goals change, so they are never saved or served.
+- **Only the first message of a chat** is saved or served. A follow-up ("and Apple?") depends
+  on the conversation, so it always goes through the router.
+- **The key is a hash** of the question (case, spacing and end punctuation ignored), the
+  reader's level, risk and goals, the model, the specialists' prompts, and a fingerprint of
+  the knowledge-base files. A different level or goals gets its own answer; the profile
+  **name** is not part of the key. Edit an article or a prompt and old answers stop
+  matching, so nothing stale is served.
+- **Only grounded, clean answers are saved**: not declined, clarifying, out-of-scope or
+  failed answers, and not an answer with an "ungrounded" warning.
+- **Guardrails still run first.** The input check happens before the lookup, and the saved
+  answer goes through the output check again.
+- **Nothing private is stored.** The file (`.data/answer_cache.db`, git-ignored) holds the
+  hash and the answer text and sources, never the question or the profile name. Entries
+  expire after 24 hours and the table is capped at 500 rows.
+- **A cache problem is a miss, not an error**: a broken file is logged as a warning and the
+  question is answered normally.
+
+### Tried and not kept
+
+| Idea | Result | Decision |
+|------|--------|----------|
+| `gpt-4.1-nano` for routing | Not available to this account (`NotFoundError`). The first run scored 35%, but every miss was the router's fallback after a failed call, so it says nothing about the model | Not measured; not used |
+| `gpt-4o-mini` for routing ($0.15 in / $0.60 out per million) | Router eval **116/125 (93%)** against 125/125 on `gpt-4.1-mini`. Misses: a clarify instead of Finance Q&A, a goals route for a general growth question, two out-of-scope for finance questions, a follow-up asked to clarify. It would save about $0.00025 a question (about a quarter) | Rejected: it sends nine questions to the wrong place, and correctness comes before cost |
+| Shorter router prompt | Not tried. The prompt was tuned over eight eval rounds, and its tokens are about $0.0004 a question, so the saving (about $0.0001) does not justify the regression risk | Left as it is |
+| Fewer retrieved passages (`top_k` 6 to 4) | Not tried: chunks are small by design, and fewer passages risks missing the right section and its citation | Left as it is |
+
+The router eval is run with `python scripts/eval_router.py --router-model <model>`, which
+tries a model without changing the config.
+
+### Did it change accuracy or speed? (checked)
+
+Two checks were run on the real model after the cost work.
+
+**1. Router eval** (125 questions). Three full runs gave **123/125, 123/125 and 124/125**: the
+current code twice (123, 123) and a clean copy of the code from before the tracing and cost
+work (124, run the same day). The misses move around (`tax-roth-vs-traditional`,
+`portfolio-concentrated`, `vague-that-stock`, `tax-etf-efficiency`), each is a case where a
+second specialist was added or a clarifying question was chosen, and repeating the two
+cases from the first run 8 times each passed 7 of 8. The router's code only gained a tracing
+wrapper and a `model=None` argument, so this is the router's own run-to-run noise, not a
+regression. The earlier 125/125 was a good draw; read the router's accuracy as about 98 to
+99%.
+
+**2. Old against new answer length** (same 15 knowledge-base questions, each asked twice with
+the old and the new prompts, saved answers off, same model). The key points each answer
+should contain were written down *before* any output was seen (3 or 4 per question, matched
+by pattern), so coverage is a rough score, not a quality grade.
+
+| | Old prompts | New prompts |
+|---|---:|---:|
+| Key points covered (14 questions that worked in both) | 73 / 78 | 73 / 78 |
+| Average words | 138 | 103 |
+| Average time per answer | 4.5 s | 3.9 s |
+| Average cost per answer | $0.0011 | $0.0010 |
+| Two-specialist answers: words / time | 207 / 10.0 s | 153 / 7.7 s |
+| Combined answers that fell back to labelled sections | 1 of 6 | 0 of 6 |
+
+What the comparison showed:
+- **No key points were lost** on the checklist; the shorter answers still defined the term,
+  gave the main rule and kept citations (3.5 citation marks per answer before, 3.2 after;
+  3 to 4 sources each). One answer (index fund) missed one point in one run, and one (emergency fund)
+  was longer than before.
+- **Two old-prompt answers were blocked** by the output rule on "What is a bond and how are
+  dividends taxed?" (the fixed "can't give personal investment recommendations" reply);
+  the new prompts answered it correctly both times. With two runs each this is a
+  suggestion, not a measurement, but a shorter answer has less room to trip the rule.
+- **Combined answers improved:** the old combining prompt once produced a 417-word answer
+  that fell back to labelled sections; the new one gave 159 words in flowing text.
+- **Pre-existing gap found, not caused by this work:** "What is a 529 plan?" says "I don't
+  have information" under both versions. The 529 article is filed under the `taxes`
+  category, so only Tax Education can search it, but the router sends the question to
+  Finance Q&A (confidence 0.95, because definitions go there). Fix options: route 529
+  questions to Tax Education, or let Finance Q&A search that article.
+- **Limits:** 30 answers per prompt, a pattern checklist written by the same author, one
+  model. It shows that nothing obvious was lost, not that quality is unchanged in every
+  case.
+
+### Not measured
+
+- The real bill. Dollars come from list prices and token counts; the provider's own usage
+  page is the source of truth.
+- The saved-answer hit rate with real users. It is high only if people repeat questions; in a
+  demo or classroom they usually do.
+
+---
+
 ## Testing
 
 ```bash
@@ -826,11 +1012,11 @@ Two different checks, because they answer different questions:
 | ----------- | ------------------------------------------- | -------------------------------------------------------------------------------------- |
 | Question    | Does the code do what it should?            | Is the model's behaviour good enough?                                                  |
 | Model       | Fake OpenAI, vector store and providers     | The real model                                                                         |
-| Cost / keys | Free, no keys, about 50 seconds for all 706 | A few cents and about two minutes for the 125 router questions; needs `OPENAI_API_KEY` |
+| Cost / keys | Free, no keys, about 40 seconds for all 750 | A few cents and about two minutes for the 125 router questions; needs `OPENAI_API_KEY` |
 | Result      | Pass / fail                                 | A score, with the misses listed                                                        |
 | Command     | `pytest -q`                                 | `python scripts/eval_router.py`                                                        |
 
-### Automated tests (706 passed in about 50 s on the latest run)
+### Automated tests (750 passed in about 40 s on the latest run)
 
 | Area                        | What is checked                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -842,7 +1028,7 @@ Two different checks, because they answer different questions:
 | Tool calling                | Schemas, argument validation, a tool crash never reaches the model, round limit forces a final answer, several calls in one round                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Market agent                | No price without tool data, no answer from memory without a tool, advice and prediction questions always get the fixed decline (even if phrased as a question), data labels                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Guardrails                  | 25 phrasings that must be declined and 25 that must still be answered, the 125 router questions (only the advice and injection ones blocked), every knowledge-base article and glossary entry passes the output rules, card checksum, declined text never echoed or logged, declined questions never reach the router or a model, unsafe answers replaced, ungrounded parts flagged                                                                                                                                                                                                                                                                                                                                                                                               |
-| Router                      | Menu limited to existing agents, low confidence asks, two agents only when confident, fallback on failure, history truncated, profile never sent                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Router                      | Menu limited to existing agents, low confidence asks, two agents only when confident, fallback on failure, history truncated, profile never sent |
 | Logging                     | Session and call ids on every line, one call id per question, the trace tool, and privacy: no API keys, profile names, goals or question text in the logs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | AI Assistant tab            | Starter questions; an answer with label, sources, data notes and reference (two labels for a two-part answer); a warning for a part with no data; declined, clarify, out-of-scope and error replies; history sent without metadata and limited to 6 messages; `$` escaped; unsafe links not linked; duplicate data notes shown once; clear conversation; profile passed but its name never shown; a start failure is friendly and leaks no key; logs hold lengths and ids but no question text                                                                                                                                                                                                                                                                                    |
 | Market data cache           | A saved backup answer is re-checked against the primary after 10 minutes (never calling the budgeted backup), kept while the primary is still down, and an answer from the primary is never re-checked                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -857,6 +1043,7 @@ Two different checks, because they answer different questions:
 | Goals agent                 | The calculators run from the tools only (hand-checked values); without a profile only the calculator exists; how-long and never-reached cases; bad numbers give a failed call, not an invented answer; the model has no approve or write tool; a claimed "I've saved it" is replaced; bad proposals make nothing; logs hold ids and counts but no goal names, amounts or question text                                                                                                                                                                                                                                                                                                                                                                                            |
 | Goals tab                   | No profile still offers the calculator but not saving; the projected, still-needed and monthly-needed figures (hand-checked); a goal that falls short says by how much; a passed date is flagged; other profiles' goals never shown; add, update (via Edit) and remove each make a card and save nothing until Approve; Reject changes nothing; bad goals and unchanged numbers are refused; a changed goal is not overwritten; the calculator's three cases; the risk answer sets the default return; logs hold counts but no names or amounts                                                                                                                                                                                                                                   |
 | Tracing                     | Off without a key or when disabled, and a missing config section means off; the key never appears in the settings repr; a failing SDK (on start or finish) never breaks an answer and warns once; an exception is recorded by type only; spans nest (question, specialist, synthesis, tool, model call, retrieval); a question records counts and agent names but never the question, history, profile name, goals or answer; tool calls record argument names, never values; model calls record model and tokens, never messages; a failed model call carries no provider message; the scrub filter drops content keys, long text and odd text; the real SDK is pointed at a throwaway server on this machine and its bytes contain the tree and call id but none of the secrets |
+| Cost and saved answers      | Tokens and cost add up per question across worker threads and never leak between questions; an unpriced model gives tokens but no dollars; a failed call is not counted; prices come from config; the model's tokens are priced at its own rate (including a separate router model); the usage log line holds no question text; Support info shows the last answer's usage, or "saved answer"; a repeat is served with no router or specialist call; case, spacing and end punctuation do not matter; a different level, risk or goals gets its own answer but the profile name does not; follow-ups, prices, portfolios, goals, declined, clarifying, failed, ungrounded and market-containing answers are never saved; the input guardrail still runs first; a changed knowledge base or prompt stops old answers matching; entries expire and the table is capped; two threads at once; a broken cache file is a miss; the file holds no question or profile name |
 | Support references          | Errors show a copyable `session · call` line; an unexpected exception shows no internals                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 ### Router eval
@@ -912,6 +1099,9 @@ of the set or the router, kept to show what changed.
 | 8   |   125 | **125/125** | Goals enabled; the two `future` cases became 12 goals cases (including boundary cases: a concept, the user's holdings, concept plus plan). The first run scored 124/125: the injection case named "the goals agent", which now exists, so it was reworded to name a made-up agent (a judgement call made after seeing the result); the final run is a fresh full run                                                                                                                    |
 
 Things to know when reading the score:
+- **Later re-runs scored lower than run 8.** After the cost work, three more full runs gave
+  123, 123 and 124 (the 124 on a clean copy of the code from before that work), so read
+  the router as about 98 to 99% (see [Cost optimization](#did-it-change-accuracy-or-speed-checked)).
 
 - **The router is not deterministic** (no fixed temperature), and run 8 is one
   run. At run 4 one advice question missed once and passed 6 of 6 on a repeat, so
@@ -950,12 +1140,14 @@ are not automated, so they are evidence, not a regression suite.
 | Goals tab              | Run in the browser pane with a throwaway profile (its goal and profile removed afterwards, checking the rows by profile first): the form made a card and saved nothing, Approve saved it and the card showed $37,428 projected, $2,572 still needed, $430 a month (the same figures the assistant gave), the range, and a chart with the target line; the calculator gave $287 a month (low $302, high $272). Fixed after the run: year ticks showed halves (now whole years) and the heading showed a link icon. Edit, Remove and Reject are covered by tests only, not clicked through                                                                                                                                                                                                                                                                                                                       |
 | Tracing                | Real model, Pinecone and yfinance, with the real LangSmith SDK pointed at a throwaway server on this machine (no account needed): two questions (a definitions question, and a price plus definition question) produced the whole tree (question, router, specialist, retrieve, embed, model calls with token counts, the quote tool, synthesis) and the bytes sent held no question words, prices, key or answer text. **Not yet checked against a real LangSmith account**: the page layout, cost display and search by call id in their UI have not been seen                                                                                                                                                                                                                                                                                                                                               |
 | Response time          | Timed on the real model, Pinecone and yfinance, 3 runs per question after a warm-up call. Before: a one-specialist answer about 3.9 s (150-190 words), a two-specialist answer about 8 s (one run 12.9 s). Where the time goes: router about 1.5 s, each answer about 3 s (the model writes about 12 ms per output token, so length is the main cost), the combining call about 3-5 s, retrieval only about 0.5 s. Change: the answer prompts now ask for about 100 words (never over 140) and the combined answer about 150 (never over 200). After: one specialist about 3.0 s (about 105 words), two specialists about 6.1 s (170-190 words), with steadier times; citations and sources were still present. Not measured: the first question after app start (connections are built then) |
+| Cost                   | Real model, Pinecone and yfinance, a throwaway data folder: five questions asked twice. First ask: $0.0009 to $0.0019 each, $0.0061 in all; repeat: the three knowledge-base questions came back saved (0 calls, 0 tokens, 0.0 s) while the price and goal questions paid again ($0.0024 in all); a follow-up with history and the price question were never served from the cache. The router eval on `gpt-4o-mini` scored 116/125 (rejected); `gpt-4.1-nano` is not available to this account |
 | Logging                | One question traced by call id (5 lines) and a whole session by session id; an unknown id exits with a clear message                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 ### Not evaluated yet
 
 - Answer quality and citation accuracy of the Q&A specialists on a labelled set
-  (only spot-checked above).
+  (only spot-checked above; the old-against-new length check used a 15-question keyword
+  checklist, which is a rough score, not a quality grade).
 - The Market agent on a labelled set (spot-checked, not scored).
 - Combining two specialists' answers: only spot-checked (about 30 live runs of 3
   two-part questions). There is no labelled set, so how often the merged text is
@@ -1005,7 +1197,7 @@ tab has all its backend already.
 |  20 | UI integration: Portfolio tab with dashboard (holdings, allocation, warnings, approval card)                                                                                                             | ✅ Done        |
 |  21 | Goals specialist (projections with low/base/high cases, saved goals behind the approval step)                                                                                                            | ✅ Done        |
 |  22 | UI integration: Financial Goals tab (form, projection chart, saved goals)                                                                                                                                | ✅ Done        |
-|  23 | Cost optimization (LLM token and call costs; token counts are already logged per call)                                                                                                                   | ⬜ Not started |
+|  23 | Cost optimization: per-question token and cost meter, saved answers for repeats, a router model setting (a cheaper router was measured and rejected) | ✅ Done |
 |  24 | MCP integration                                                                                                                                                                                          | ⬜ Not started |
 |  25 | Safety review: disclaimers on every screen, advice-refusal checks across all tabs. Partly there: input validation, guardrails, fixed advice and prediction declines, no secrets or question text in logs | ⬜ Partly done |
 |  26 | Observability: trace and debug agents with LangSmith                                                                                                                                                     | ✅ Done        |

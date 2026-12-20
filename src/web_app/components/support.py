@@ -15,6 +15,7 @@ log = get_logger("finsight.support")
 
 APP_VERSION = "0.1.0"
 LAST_CALL_KEY = "last_answer_call_id"
+LAST_USAGE_KEY = "last_answer_usage"
 NO_ANSWER_YET = "none yet (no question asked)"
 
 
@@ -27,6 +28,14 @@ def remember_answer_call(call_id: str) -> None:
     """Remember the call id of the latest answer so the sidebar can offer it."""
     if call_id:
         st.session_state[LAST_CALL_KEY] = call_id
+
+
+def remember_answer_usage(response) -> None:
+    """Remember what the latest answer used (tokens, estimated cost) for the sidebar."""
+    if getattr(response, "cached", False):
+        st.session_state[LAST_USAGE_KEY] = "saved answer, no model call, $0"
+    elif getattr(response, "usage", None) is not None:
+        st.session_state[LAST_USAGE_KEY] = response.usage.describe()
 
 
 def render_error(message: str, call_id: str | None = None) -> None:
@@ -45,12 +54,14 @@ def render_answer_reference(call_id: str) -> None:
 def debug_info(version: str = APP_VERSION) -> str:
     """Plain-text block with everything support needs, for 'Copy debug info'."""
     last = st.session_state.get(LAST_CALL_KEY) or NO_ANSWER_YET
+    used = st.session_state.get(LAST_USAGE_KEY) or "none yet"
     return "\n".join(
         [
             f"FinSight v{version}",
             f"session: {current_session_id()}",
             f"page run call: {current_call_id()}",
             f"last answer call: {last}",
+            f"last answer usage: {used}",
         ]
     )
 

@@ -23,7 +23,11 @@ from src.web_app.components.portfolio_support import (
     get_approval_desk,
     get_portfolio_service,
 )
-from src.web_app.components.support import remember_answer_call, render_error
+from src.web_app.components.support import (
+    remember_answer_call,
+    remember_answer_usage,
+    render_error,
+)
 from src.workflow.orchestrator import Orchestrator, build_orchestrator
 
 log = get_logger(__name__)
@@ -152,6 +156,7 @@ def _ask(question: str, messages: list, profile) -> None:
     message = message_from_response(response)
     messages.append(message)
     remember_answer_call(response.call_id)
+    remember_answer_usage(response)
     log.info("answer shown kind=%s agents=%s answer_call=%s",
              response.kind, ",".join(response.agents) or "-", response.call_id)
     render_message(message, _on_decide)

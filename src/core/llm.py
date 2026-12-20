@@ -22,6 +22,7 @@ from tenacity import (
 from src.core.config import Settings, get_settings
 from src.core.tooling import ToolRegistry, ToolResult
 from src.core.tracing import span, usage_outputs
+from src.core.usage import record
 from src.utils.logging import get_logger
 
 log = get_logger(__name__)
@@ -78,18 +79,22 @@ class LLMClient:
             log.error("llm call failed for good error=%s", type(exc).__name__)
             raise
 
-    def _call(self, kind: str, fn, **info: Any):
+    def _call(self, kind: str, fn, model: str | None = None, **info: Any):
         """Run one model call with retries, as one traced step (counts and tokens only)."""
-        model = self._settings.embeddings.model if kind == "embed" else self._settings.llm.model
+        if model is None:
+            model = self._settings.embeddings.model if kind == "embed" else self._settings.llm.model
         meta = {"ls_provider": "openai", "ls_model_name": model}
         with span(f"llm.{kind}", "llm", inputs=info, metadata=meta) as sp:
             response = self._with_retry(fn)
             sp.set(**usage_outputs(response))
+            record(model, response, embedding=(kind == "embed"))
             return response
 
-    def _options(self) -> dict[str, Any]:
+    def _options(self, model: str | None = None) -> dict[str, Any]:
         cfg = self._settings.llm
-        opts: dict[str, Any] = {"model": cfg.model, "max_completion_tokens": cfg.max_output_tokens}
+        opts: dict[str, Any] = {
+            "model": model or cfg.model, "max_completion_tokens": cfg.max_output_tokens
+        }
         if cfg.temperature is not None:  # only send when explicitly configured
             opts["temperature"] = cfg.temperature
         return opts
@@ -105,17 +110,24 @@ class LLMClient:
         self._log_call("complete", start, response, messages=len(messages))
         return (response.choices[0].message.content or "").strip()
 
-    def complete_structured(self, messages: list[dict[str, str]], schema: type[T]) -> T:
-        """Return a reply parsed into a Pydantic model (structured outputs)."""
+    def complete_structured(
+        self, messages: list[dict[str, str]], schema: type[T], model: str | None = None
+    ) -> T:
+        """Return a reply parsed into a Pydantic model (structured outputs).
+
+        ``model`` picks a different model for this one call (the router uses a cheaper one).
+        """
         start = time.perf_counter()
         response = self._call(
             "complete_structured",
             lambda: self.client.chat.completions.parse(
-                messages=messages, response_format=schema, **self._options()
+                messages=messages, response_format=schema, **self._options(model)
             ),
-            messages=len(messages), schema=schema.__name__,
+            model=model, messages=len(messages), schema=schema.__name__,
         )
-        self._log_call("complete_structured", start, response, messages=len(messages))
+        self._log_call(
+            "complete_structured", start, response, model=model, messages=len(messages)
+        )
         parsed = response.choices[0].message.parsed
         if parsed is None:
             raise ValueError("The model did not return a valid structured reply.")
@@ -193,12 +205,14 @@ class LLMClient:
         )
         return [item.embedding for item in response.data]
 
-    def _log_call(self, kind: str, start: float, response: Any, **extra: int) -> None:
+    def _log_call(
+        self, kind: str, start: float, response: Any, model: str | None = None, **extra: int
+    ) -> None:
         usage = getattr(response, "usage", None)
         log.info(
             "llm %s model=%s duration_ms=%d prompt_tokens=%s completion_tokens=%s %s",
             kind,
-            self._settings.llm.model,
+            model or self._settings.llm.model,
             (time.perf_counter() - start) * 1000,
             getattr(usage, "prompt_tokens", "?"),
             getattr(usage, "completion_tokens", "?"),

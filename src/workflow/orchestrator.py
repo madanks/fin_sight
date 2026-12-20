@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import contextvars
+import hashlib
 import re
 import time
 from collections.abc import Callable
@@ -28,8 +29,9 @@ from typing import Any
 from src.agents.market_agent import MarketAgent
 from src.agents.goals_agent import GoalsAgent
 from src.agents.portfolio_agent import WAITING_NOTE, PortfolioAgent
-from src.agents.qa_agent import FINANCE_QA, TAX_EDUCATION, QAAgent
+from src.agents.qa_agent import FINANCE_PROMPT, FINANCE_QA, TAX_EDUCATION, TAX_PROMPT, QAAgent
 from src.core import guardrails
+from src.core.answer_cache import AnswerCache, knowledge_signature, make_key
 from src.core.approval import ProposalRegistry, ProposalView
 from src.core.config import Settings, get_settings
 from src.core.disclaimer import (
@@ -50,6 +52,7 @@ from src.tools.market_data import build_market_data
 from src.tools.goal_service import GoalService
 from src.tools.portfolio_service import PortfolioService
 from src.core.tracing import traced
+from src.core.usage import Usage, usage_context
 from src.utils.logging import call_context, get_logger
 from src.workflow.router import Route, Router
 
@@ -70,6 +73,14 @@ Rules:
 - Be brief: about 150 words in total, never more than 200. Drop repeated background and keep
   each topic to its key points.
 - Do not add disclaimers; they are added afterwards."""
+
+def _digest(*texts: str) -> str:
+    """A short fingerprint that is the same in every process (unlike ``hash``)."""
+    return hashlib.sha256("\x00".join(texts).encode("utf-8")).hexdigest()[:16]
+
+
+# Only these specialists answer from fixed knowledge, so only their answers may be saved.
+CACHEABLE_AGENTS = frozenset({"finance_qa", "tax_education"})
 
 # A dollar figure or a percentage: these must never appear in a combined answer unless an
 # original answer already had them.
@@ -108,6 +119,8 @@ class Response:
     warnings: tuple[str, ...] = ()  # e.g. "ungrounded:market": a part had no data behind it
     confidence: float = 0.0
     call_id: str = ""
+    usage: Usage | None = None  # tokens and estimated cost of this question
+    cached: bool = False  # True when this was a saved answer (no model call was made)
 
 
 Runner = Callable[[str, "list[dict[str, str]] | None", "Profile | None", str], AgentAnswer]
@@ -169,6 +182,7 @@ class Orchestrator:
         settings: Settings | None = None,
         llm: LLMClient | None = None,
         router: Router | None = None,
+        answer_cache: AnswerCache | None = None,
     ):
         if not specialists:
             raise ValueError("The orchestrator needs at least one specialist.")
@@ -176,6 +190,13 @@ class Orchestrator:
         self._llm = llm or LLMClient(self._settings)
         self._specialists = specialists
         self._router = router or Router(self._settings, self._llm, enabled=tuple(specialists))
+        self._cache = answer_cache
+        self._cache_version = ""
+        if answer_cache is not None:  # anything that can change an answer changes the key
+            self._cache_version = "|".join([
+                self._settings.llm.model, _digest(FINANCE_PROMPT, TAX_PROMPT, COMBINE_PROMPT),
+                knowledge_signature(self._settings.rag.knowledge_dir),
+            ])
 
     def answer(
         self,
@@ -184,7 +205,7 @@ class Orchestrator:
         profile: Profile | None = None,
     ) -> Response:
         """Answer one question. Never raises; every question gets one new call id."""
-        with call_context(new=True) as call_id:
+        with call_context(new=True) as call_id, usage_context(self._settings.pricing) as meter:
             start = time.perf_counter()
             log.info(
                 "question received chars=%d turns=%d profile=%s",
@@ -197,7 +218,14 @@ class Orchestrator:
                 log.exception("orchestrator failed")
                 response = Response(ERROR_ANSWER, kind="error", error=ERROR_ANSWER)
             response = self._finish(response)
-            response = replace(response, call_id=call_id)
+            self._remember(question, history, profile, response)
+            response = replace(response, call_id=call_id, usage=meter.snapshot())
+            u = response.usage
+            log.info(
+                "usage calls=%d input_tokens=%d output_tokens=%d embed_tokens=%d cost_usd=%s",
+                u.calls, u.input_tokens, u.output_tokens, u.embed_tokens,
+                "n/a" if u.cost_usd is None else f"{u.cost_usd:.6f}",
+            )
             log.info(
                 "answered kind=%s agents=%s grounded=%s sources=%d synthesis=%s error=%s "
                 "rule=%s duration_ms=%d",
@@ -249,6 +277,9 @@ class Orchestrator:
         if blocked is not None:
             log.warning("input declined rule=%s", blocked.rule)
             return Response(blocked.message, kind="declined", rule=blocked.rule)
+        saved = self._saved_answer(question, history, profile)
+        if saved is not None:
+            return saved
         route = self._router.route(question, history)
         if route.kind != "agents":
             return Response(
@@ -269,6 +300,41 @@ class Orchestrator:
         if len(parts) == 1:
             return self._single(parts[0], route)
         return self._combine(str(question), parts, usable, profile, route)
+
+    # ---- saved answers (see src/core/answer_cache.py for the rules) ----
+
+    def _cache_key(self, question, history, profile) -> str | None:
+        if self._cache is None or history or not isinstance(question, str) or not question.strip():
+            return None  # no cache, or a follow-up (its meaning depends on the chat so far)
+        who = [profile.level, profile.risk, *sorted(profile.goals)] if profile else ["anonymous"]
+        return make_key(question, who, self._cache_version)
+
+    def _saved_answer(self, question, history, profile) -> Response | None:
+        key = self._cache_key(question, history, profile)
+        saved = self._cache.get(key) if key else None
+        if saved is None:
+            return None
+        log.info("saved answer used agents=%s", ",".join(saved["agents"]))
+        return Response(
+            saved["answer"], agents=tuple(saved["agents"]), labels=tuple(saved["labels"]),
+            sources=[Source(*s) for s in saved["sources"]], grounded=True,
+            confidence=saved["confidence"], cached=True,
+        )
+
+    def _remember(self, question, history, profile, response: Response) -> None:
+        """Save a finished, grounded answer from the knowledge-base specialists only."""
+        key = self._cache_key(question, history, profile)
+        if (
+            key is None or response.cached or response.kind != "answer" or response.error
+            or not response.grounded or response.warnings or response.proposals
+            or not response.agents or not set(response.agents) <= CACHEABLE_AGENTS
+        ):
+            return
+        self._cache.put(key, {
+            "answer": response.answer, "agents": list(response.agents),
+            "labels": list(response.labels), "confidence": response.confidence,
+            "sources": [[s.title, s.url, s.section, s.number] for s in response.sources],
+        })
 
     def _run(self, names, question, history, profile, call_id) -> list[AgentAnswer]:
         if len(names) == 1:
@@ -504,4 +570,5 @@ def build_orchestrator(
         "portfolio": portfolio_specialist(PortfolioAgent(portfolio, settings, llm=llm)),
         "goals": goals_specialist(GoalsAgent(goals, settings, llm=llm)),
     }
-    return Orchestrator(specialists, settings, llm)
+    cache = AnswerCache.from_settings(settings)
+    return Orchestrator(specialists, settings, llm, answer_cache=cache)

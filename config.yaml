@@ -56,6 +56,23 @@ observability:
   enabled: true
   project: finsight
 
+# List prices in dollars per million tokens, used only to estimate what a question cost.
+# Check the provider's pricing page when you change models; a model missing here still
+# counts tokens but shows no dollar figure.
+pricing:
+  gpt-4.1-mini: {input: 0.40, output: 1.60}
+  gpt-4.1-nano: {input: 0.10, output: 0.40}
+  text-embedding-3-small: {input: 0.02}
+
+cache:
+  answers:
+    # Repeats of a knowledge-base question (Finance Q&A, Tax Education) from the same kind of
+    # reader are answered from a saved copy: no model call, instant. Never used for prices,
+    # portfolios or goals, or for follow-up messages.
+    enabled: true
+    ttl_hours: 24
+    max_entries: 500
+
 validation:
   max_query_chars: 1000
 

@@ -10,6 +10,7 @@ Every routing call is logged under session id "eval", so the run can be traced w
 """
 
 import argparse
+from dataclasses import replace
 import sys
 from pathlib import Path
 
@@ -25,10 +26,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--cases", type=Path, default=CASES_PATH)
     parser.add_argument("--target", type=float, default=0.9)
+    parser.add_argument("--router-model", help="route with this model instead of the config's")
     parser.add_argument("-v", "--verbose", action="store_true", help="show every case")
     args = parser.parse_args()
 
     settings = get_settings()
+    if args.router_model:
+        settings = replace(settings, router=replace(settings.router, model=args.router_model))
     setup_logging(settings.log_level, settings.storage.data_dir / "logs" / "finsight.log")
     cases = load_cases(args.cases)
     with session_context("eval"):

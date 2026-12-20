@@ -15,6 +15,8 @@ from typing import Any
 import yaml
 from dotenv import load_dotenv
 
+from src.core.usage import Price
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PATH = PROJECT_ROOT / "config.yaml"
 
@@ -77,6 +79,7 @@ class RouterSettings:
     composite_confidence: float  # two agents run only at or above this
     max_agents: int  # most specialists one question may use
     history_turns: int  # recent chat messages the router sees (for follow-ups)
+    model: str | None = None  # a cheaper model just for routing; None uses llm.model
 
 
 @dataclass(frozen=True)
@@ -93,6 +96,13 @@ class StorageSettings:
 class ObservabilitySettings:
     enabled: bool  # trace questions in LangSmith (also needs LANGSMITH_API_KEY)
     project: str  # the LangSmith project the traces appear in
+
+
+@dataclass(frozen=True)
+class AnswerCacheSettings:
+    enabled: bool  # serve repeats of knowledge-base questions from saved answers
+    ttl_hours: float  # a saved answer older than this is ignored
+    max_entries: int  # oldest answers are dropped beyond this many
 
 
 @dataclass(frozen=True)
@@ -126,6 +136,8 @@ class Settings:
     storage: StorageSettings
     secrets: Secrets
     observability: ObservabilitySettings = ObservabilitySettings(False, "finsight")
+    pricing: dict[str, Price] = field(default_factory=dict)  # list prices, dollars per 1M tokens
+    answer_cache: AnswerCacheSettings = AnswerCacheSettings(False, 24, 500)
 
 
 def _section(raw: dict[str, Any], key: str) -> dict[str, Any]:
@@ -146,6 +158,11 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
         router = raw.get("router") or {}
         storage = _section(raw, "storage")
         obs = raw.get("observability") or {}
+        cache = ((raw.get("cache") or {}).get("answers")) or {}
+        pricing = {
+            str(model): Price(float(p["input"]), float(p.get("output", 0)))
+            for model, p in (raw.get("pricing") or {}).items()
+        }
         pc, fa = vs["pinecone"], vs["numpy"]
 
         settings = Settings(
@@ -189,6 +206,7 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
                 composite_confidence=float(router.get("composite_confidence", 0.75)),
                 max_agents=int(router.get("max_agents", 2)),
                 history_turns=int(router.get("history_turns", 4)),
+                model=router.get("model") or None,
             ),
             validation=ValidationSettings(int(val["max_query_chars"])),
             storage=StorageSettings(PROJECT_ROOT / storage["data_dir"]),
@@ -201,6 +219,12 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
             observability=ObservabilitySettings(
                 enabled=bool(obs.get("enabled", False)),
                 project=str(obs.get("project") or "finsight"),
+            ),
+            pricing=pricing,
+            answer_cache=AnswerCacheSettings(
+                enabled=bool(cache.get("enabled", False)),
+                ttl_hours=float(cache.get("ttl_hours", 24)),
+                max_entries=int(cache.get("max_entries", 500)),
             ),
         )
     except KeyError as exc:

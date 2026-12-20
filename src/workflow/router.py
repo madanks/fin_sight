@@ -181,7 +181,7 @@ class Router:
             {"role": "user", "content": _user_message(query.text, history, cfg.history_turns)},
         ]
         try:
-            choice = self._llm.complete_structured(messages, RouteChoice)
+            choice = self._llm.complete_structured(messages, RouteChoice, model=cfg.model)
         except Exception:
             log.exception("router failed; falling back to finance_qa")
             return Route("agents", ("finance_qa",), 0.0, fallback=True)
