@@ -29,6 +29,9 @@ assistant would quote, and it shares the same cache and daily budget.
   error shows a friendly message and no internals.
 - The educational disclaimer is at the bottom.
 
+The tab shows prices only. For what is being reported about a ticker, ask the assistant ("What's
+the news on VTI?"): the [News specialist](../news.md) answers with cited headlines.
+
 **Not built:** the watchlist that row 18 first listed. Saving a watchlist is saving
 data, so it waited for the approval step (row 19). That step now exists, but the
 watchlist itself has not been built.

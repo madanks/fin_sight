@@ -49,6 +49,9 @@ router:
   max_agents: 2
   history_turns: 4 # recent chat messages the router sees, so follow-ups route correctly
 
+news:
+  max_items: 5 # headlines the News specialist reads for one ticker (1 to 10); never cached
+
 mcp:
   # The Market specialist reads prices and price history through a small MCP server (a
   # separate process, src/tools/mcp_server.py) instead of calling the data code directly.

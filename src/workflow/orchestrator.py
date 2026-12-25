@@ -28,6 +28,7 @@ from typing import Any
 
 from src.agents.goals_agent import GoalsAgent
 from src.agents.market_agent import MarketAgent
+from src.agents.news_agent import NewsAgent
 from src.agents.portfolio_agent import WAITING_NOTE, PortfolioAgent
 from src.agents.qa_agent import FINANCE_PROMPT, FINANCE_QA, TAX_EDUCATION, TAX_PROMPT, QAAgent
 from src.core import guardrails
@@ -37,6 +38,7 @@ from src.core.config import Settings, get_settings
 from src.core.disclaimer import (
     GOALS_DISCLAIMER,
     MARKET_DISCLAIMER,
+    NEWS_DISCLAIMER,
     PORTFOLIO_DISCLAIMER,
     SHORT_DISCLAIMER,
     strip_disclaimers,
@@ -152,6 +154,17 @@ def market_specialist(agent: MarketAgent) -> Specialist:
         )
 
     return Specialist("Market", MARKET_DISCLAIMER, run)
+
+
+def news_specialist(agent: NewsAgent) -> Specialist:
+    def run(question, history, profile, call_id):
+        res = agent.answer(question, history, profile, call_id=call_id)
+        return AgentAnswer(
+            "news", "News", res.answer, list(res.sources), list(res.data_notes), res.grounded,
+            res.error,
+        )
+
+    return Specialist("News", NEWS_DISCLAIMER, run)
 
 
 def goals_specialist(agent: GoalsAgent) -> Specialist:
@@ -547,6 +560,7 @@ def build_orchestrator(
     market: Any = None,
     portfolio: PortfolioService | None = None,
     goals: GoalService | None = None,
+    news: Any = None,
 ) -> Orchestrator:
     """The real thing: both Q&A specialists sharing one retriever, Market and Portfolio.
 
@@ -576,6 +590,7 @@ def build_orchestrator(
         "market": market_specialist(
             MarketAgent(settings, llm=llm, market=market, mcp_client=mcp_client)
         ),
+        "news": news_specialist(NewsAgent(settings, llm=llm, feed=news)),
         "portfolio": portfolio_specialist(PortfolioAgent(portfolio, settings, llm=llm)),
         "goals": goals_specialist(GoalsAgent(goals, settings, llm=llm)),
     }

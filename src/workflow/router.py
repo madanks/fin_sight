@@ -28,7 +28,7 @@ from src.utils.validation import ValidationError, clean_query
 
 log = get_logger(__name__)
 
-AgentName = Literal["finance_qa", "tax_education", "market", "portfolio", "goals"]
+AgentName = Literal["finance_qa", "tax_education", "market", "news", "portfolio", "goals"]
 
 AGENT_DESCRIPTIONS: dict[str, str] = {
     "finance_qa": (
@@ -46,7 +46,12 @@ AGENT_DESCRIPTIONS: dict[str, str] = {
     "market": (
         "Live market data for stocks and ETFs only: the current price of a named stock or "
         "ETF, or how its price has moved over a period (1 month to 5 years). It does not cover "
-        "currencies, exchange rates, crypto or commodities."
+        "currencies, exchange rates, crypto or commodities. It does not cover news."
+    ),
+    "news": (
+        "Recent news headlines about a named stock or ETF: what is being reported about a "
+        "company or fund lately, what is in the news, the latest on it. Not its price or price "
+        "moves (that is market), and not company profiles."
     ),
     "portfolio": (
         "The user's OWN saved holdings: what their portfolio is worth, their gains, allocation "
@@ -60,15 +65,15 @@ AGENT_DESCRIPTIONS: dict[str, str] = {
     ),
 }
 
-DEFAULT_ENABLED = ("finance_qa", "tax_education", "market", "portfolio", "goals")
+DEFAULT_ENABLED = ("finance_qa", "tax_education", "market", "news", "portfolio", "goals")
 
 DEFAULT_CLARIFY = (
     "Could you tell me a little more about what you'd like to know? For example a finance "
-    "concept, how a tax works, or the price of a stock or ETF."
+    "concept, how a tax works, or the price or recent news of a stock or ETF."
 )
 OUT_OF_SCOPE_MESSAGE = (
     "I can help with finance education: investing and saving concepts, how taxes work, and "
-    "stock and ETF prices. That question looks like it's about something else."
+    "stock and ETF prices and news. That question looks like it's about something else."
 )
 MAX_CLARIFY_CHARS = 250
 MAX_HISTORY_CHARS = 200
@@ -109,7 +114,8 @@ Specialists:
 Rules:
 - Definitions and "what is / how does X work" questions about investing terms go to
   finance_qa, even when they mention a product like an ETF or a stock. Only a request for a
-  current price or recent price move goes to market. The exception is a topic listed under
+  current price or recent price move goes to market, and a request for news or headlines
+  goes to news. The exception is a topic listed under
   tax_education (529 plans, HSAs, cost basis, brackets, and so on): a "what is" question about
   one of those goes to tax_education, because finance_qa has no articles on it.
 - A question about taxes goes to tax_education. A general money question with a tax angle
@@ -121,12 +127,17 @@ Rules:
   conversation does not say what it is must get a clarifying question, never a guess.
 - Questions asking for advice ("should I buy...") or forecasts go to the specialist whose
   topic they name (market for a named ticker, otherwise finance_qa); they decline safely.
-- A request to "tell me about" or explain what a company does, with no ask for its price or
-  how its price has moved, is not covered by any specialist (there are no company profiles).
-  Return no agents and ask whether they want its current price, how it has moved, or a
-  finance concept explained.
-- Prices for currencies, exchange rates, crypto and commodities are not available. Return no
-  agents and a clarifying question that says prices are available for stocks and ETFs.
+- Questions about what is being reported on a named stock or ETF ("what's the news on
+  Tesla?", "any headlines about VTI?", "what's going on with Apple lately?") go to news. "Why
+  did NVDA drop today?" goes to news, because the numbers alone do not say why; add market
+  only when the message also asks for the price or the size of the move.
+- A request to "tell me about" or explain what a company does, with no ask for its price,
+  how its price has moved, or its news, is not covered by any specialist (no company profiles
+  are available). Return no agents and ask whether they want
+  its current price, how it has moved, its recent news, or a finance concept explained.
+- Prices and news for currencies, exchange rates, crypto and commodities are not available.
+  Return no agents and a clarifying question that says prices and news are available for
+  stocks and ETFs.
 - If the request is too vague to route (a bare greeting, "help", "tell me more" with no
   context), return no agents and one short clarifying question.
 - If it is not about personal finance or investing at all, return no agents and set

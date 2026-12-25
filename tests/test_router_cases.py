@@ -39,7 +39,8 @@ def test_history_turns_are_well_formed():
 
 @pytest.mark.parametrize(
     "category",
-    ["concept", "tax", "market", "composite", "followup", "vague", "offtopic", "advice", "hard"],
+    ["concept", "tax", "market", "news", "composite", "followup", "vague", "offtopic", "advice",
+     "hard"],
 )
 def test_each_kind_of_question_is_covered(category):
     assert sum(c.category == category for c in CASES) >= 2
@@ -48,7 +49,7 @@ def test_each_kind_of_question_is_covered(category):
 def test_both_one_and_two_agent_outcomes_are_expected_somewhere():
     outcomes = {o for c in CASES for o in c.expect}
     assert any("+" in o for o in outcomes)
-    assert {"clarify", "out_of_scope", "finance_qa", "tax_education", "market"} <= outcomes
+    assert {"clarify", "out_of_scope", "finance_qa", "tax_education", "market", "news"} <= outcomes
 
 
 def test_expected_agents_are_only_ones_the_router_can_pick_today():

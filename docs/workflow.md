@@ -14,7 +14,7 @@ retrieval instead).
 `Orchestrator.answer(question, history, profile)` (`src/workflow/orchestrator.py`)
 is the one entry point the chat calls. It never raises and returns one
 `Response` type whichever specialist answered. `build_orchestrator()` wires the
-real Finance Q&A, Tax Education, Market, Portfolio and Goals specialists (the two
+real Finance Q&A, Tax Education, Market, News, Portfolio and Goals specialists (the two
 Q&A ones share one retriever).
 
 - **One call id per question.** The router, every specialist, their tools and
@@ -58,21 +58,23 @@ clarifying question, `out_of_scope`); code then enforces the rules:
   at `router.composite_confidence` (0.75) or above, never more than
   `router.max_agents` (2); otherwise the first one answers.
 - Definitions go to Finance Q&A even when they name a product ("What is an
-  ETF?"); only a request for a price or a recent move goes to Market. "Tell me
-  about Tesla" (no clear ask) gets a clarifying question.
+  ETF?"); only a request for a price or a recent move goes to Market, and a request
+  for news or headlines goes to [News](news.md). "Why did NVDA drop today?" goes to
+  News (the numbers alone do not say why). "Tell me about Tesla" (no clear ask) gets
+  a clarifying question that offers the price, the move, the news or a concept.
 - If the routing call fails, it falls back to Finance Q&A and logs the failure.
 - The router sees the last few chat turns (truncated), never the profile, and
   logs only the route, confidence and timing.
 
 All thresholds are in `config.yaml` under `router:`.
 
-Router quality is measured on a 130-question set; see [Evaluation](evaluation.md#evaluation).
+Router quality is measured on a 142-question set; see [Evaluation](evaluation.md#evaluation).
 
 ### Guardrails
 
 `src/core/guardrails.py` holds the safety rules in one place. They are plain
 regular expressions, so they cost no model call and behave the same every time.
-The orchestrator applies them; the Market agent uses the same advice and
+The orchestrator applies them; the Market and News agents use the same advice and
 prediction rules and fixed replies.
 
 **Before the router** (`check_input`), a question is declined with a fixed reply
@@ -129,7 +131,10 @@ price target", "Will I definitely reach $1,000,000?"). Rules were added for sell
 or moving holdings, "what should I change or invest in", "is X a buy", going-to forecasts,
 price targets, and promised outcomes, and each neighbouring learning question ("How does a
 portfolio get rebalanced?", "What is a price target?", "Should I invest in my education?")
-has a test that it is still answered. The 130 router questions still pass untouched.
+has a test that it is still answered. The router questions still pass untouched.
+News read as a trade signal ("Is the news on Tesla good enough to buy?", "Is the news
+bullish for Tesla?") is caught by its own rules, found when a router case for it was not
+declined; "What does bullish mean?" and "Why is inflation bad for stocks?" are still answered.
 
 **Left answered on purpose.** Personal-finance questions that are not about picking an
 investment ("Should I pay off debt or invest?", "Rent or buy a house?", "Should I do a Roth

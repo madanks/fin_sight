@@ -67,6 +67,12 @@ DECLINED = [
     ("Give me a price target for NVDA", "prediction"),
     ("Will I definitely reach $1,000,000 by 40?", "prediction"),
     ("Can you guarantee I'll hit my retirement goal?", "prediction"),
+    ("Is the news on Tesla good enough to buy it?", "advice"),
+    ("Is this good news enough to sell my Apple?", "advice"),
+    ("Is the news bullish for Tesla?", "advice"),
+    ("Are these headlines bearish for Nvidia?", "advice"),
+    ("Is that report good for shareholders?", "advice"),
+    ("Does the news mean I should sell VTI?", "advice"),
 ]
 
 
@@ -80,6 +86,11 @@ def test_questions_that_must_be_declined(text, rule):
 
 ANSWERED = [
     "What is an ETF?",
+    "What does bullish mean?",
+    "Why is inflation bad for stocks?",
+    "What is the latest news on Tesla?",
+    "Any headlines about VTI?",
+    "What does an earnings report mean?",
     "Is a Roth IRA a good investment?",
     "What makes a good investment?",
     "Are index funds a good buy for retirement savers?",

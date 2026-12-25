@@ -12,6 +12,11 @@ MARKET_DISCLAIMER = (
     "Not financial advice, and not a prediction of future prices."
 )
 
+NEWS_DISCLAIMER = (
+    "Headlines come from third parties and FinSight has not verified them. For educational "
+    "purposes only. Not financial advice, and not a prediction of future prices."
+)
+
 PORTFOLIO_DISCLAIMER = (
     "Based only on the holdings you entered, with prices that may be delayed or cached. "
     "For educational purposes only. Not financial advice, and not a recommendation to buy, "
@@ -39,7 +44,8 @@ def with_disclaimer(answer: str, disclaimer: str = SHORT_DISCLAIMER) -> str:
 
 
 KNOWN_DISCLAIMERS = (
-    SHORT_DISCLAIMER, TAX_DISCLAIMER, MARKET_DISCLAIMER, PORTFOLIO_DISCLAIMER, GOALS_DISCLAIMER
+    SHORT_DISCLAIMER, TAX_DISCLAIMER, MARKET_DISCLAIMER, NEWS_DISCLAIMER, PORTFOLIO_DISCLAIMER,
+    GOALS_DISCLAIMER,
 )
 
 

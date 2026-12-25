@@ -36,6 +36,7 @@ EXAMPLES = (
 # Shown when a specialist's part had no data behind it (Response.warnings).
 _UNGROUNDED = {
     "market": "I couldn't get live market data for the price part of this answer.",
+    "news": "I couldn't get news headlines for the news part of this answer.",
 }
 
 

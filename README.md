@@ -17,6 +17,7 @@ answer cites its sources and is labelled as education, not advice.
 - [AI Assistant tab](docs/tabs/assistant.md#ai-assistant-tab)
 - [Portfolio tab](docs/tabs/portfolio.md#portfolio-tab)
 - [Markets tab](docs/tabs/markets.md#markets-tab)
+- [News specialist](docs/news.md#news-specialist)
 - [Financial Goals tab](docs/tabs/goals.md#financial-goals-tab)
 - [User profiles (no login)](docs/profiles.md#user-profiles-no-login)
 - [Design decisions](#design-decisions)
@@ -46,13 +47,14 @@ overview, architecture, design decisions, setup and status.
 | [AI Assistant tab](docs/tabs/assistant.md) | The chat: starter questions, labels, sources, data notes, history, errors |
 | [MCP server](docs/mcp.md) | One MCP server for the market tools (used by the app) and the assistant, `ask_finsight` and `search_knowledge_base` (for Claude Desktop), with the client, the fallback and how to connect |
 | [Markets tab](docs/tabs/markets.md) | Quote card and chart, the Market specialist and its tools |
+| [News specialist](docs/news.md) | Recent headlines for a stock or ETF: cleaning and screening, citations, privacy |
 | [Portfolio tab](docs/tabs/portfolio.md) | Holdings dashboard, the Portfolio specialist and the approval step |
 | [Financial Goals tab](docs/tabs/goals.md) | Goal projections, the Goals specialist, saved goals behind approval |
 | [User profiles](docs/profiles.md) | The sidebar picker, onboarding and where the profile is used |
 | [Workflow, router and guardrails](docs/workflow.md) | Orchestrator, Router, Guardrails and the safety review |
 | [Logging, tracing and observability](docs/observability.md) | Session and call ids, the trace tool, LangSmith tracing |
 | [Cost optimization](docs/cost.md) | Every approach, measured cost per question, what was rejected |
-| [Testing and evaluation](docs/evaluation.md) | 874 tests, the router eval, by-hand checks, known gaps |
+| [Testing and evaluation](docs/evaluation.md) | 930 tests, the router eval, by-hand checks, known gaps |
 
 ---
 
@@ -78,18 +80,21 @@ flowchart TB
         QA["Finance Q&A"]:::built
         TX["Tax Education"]:::built
         MK["Market"]:::built
+        NW["News"]:::built
         PF["Portfolio"]:::built
         GL["Goals"]:::built
     end
     R --> QA
     R --> TX
     R --> MK
+    R --> NW
     R --> PF
     R --> GL
 
     QA --> SY["Synthesis<br/>one answer passes through,<br/>two are combined"]:::built
     TX --> SY
     MK --> SY
+    NW --> SY
     PF --> SY
     GL --> SY
     SY --> GO["Guardrails · output<br/>recommendations · leaks"]:::built
@@ -108,12 +113,14 @@ flowchart TB
         MD --> C[("Cache · SQLite")]:::built
         MD --> YF["yfinance"]:::built
         YF -. backup .-> AV["Alpha Vantage<br/>25 calls/day"]:::built
+        NF["Headlines<br/>Yahoo Finance news"]:::built
         OK{"Human OK?<br/>Approve / Reject"}:::built --> DB[("Portfolio and<br/>goals data<br/>SQLite")]:::built
     end
     QA -.-> KB
     TX -.-> KB
     MK -.->|"prices, via MCP client"| MCP
     MK -. "fallback: in-process" .-> MT
+    NW -.-> NF
     EXT -->|"ask_finsight"| GI
     EXT -->|"search_knowledge_base"| MCP
     MCP -.-> KB
@@ -141,8 +148,8 @@ Assistant, Portfolio and Financial Goals tabs all show the Approve / Reject card
 |---|---|---|
 | UI | `src/web_app/` | Streamlit app: Assistant, Portfolio, Markets and Goals tabs, sidebar, support references |
 | Workflow | `src/workflow/` | Orchestrator (`orchestrator.py`), router (`router.py`), router evaluation (`router_eval.py`) |
-| Agents | `src/agents/` | Specialists that answer using only their tools and retrieved passages (`qa_agent.py`, `market_agent.py`, `portfolio_agent.py`, `goals_agent.py`) |
-| Tools | `src/tools/` | Plain Python functions: market data (quotes, history, cache, call budget), portfolio tools, analysis and service, goal tools and service, the approval desk |
+| Agents | `src/agents/` | Specialists that answer using only their tools and retrieved passages (`qa_agent.py`, `market_agent.py`, `news_agent.py`, `portfolio_agent.py`, `goals_agent.py`) |
+| Tools | `src/tools/` | Plain Python functions: market data (quotes, history, cache, call budget), news headlines, portfolio tools, analysis and service, goal tools and service, the approval desk |
 | RAG | `src/rag/` | Load articles → chunk by section → embed → vector store → retrieve → check citations |
 | Core | `src/core/` | Settings, the OpenAI client (`LLMClient`, including tool calling), tool registry, disclaimers, guardrails, user profiles, the approval gate, the portfolio and goal stores, goal maths, optional LangSmith tracing (`tracing.py`), the per-question token and cost meter (`usage.py`), saved answers (`answer_cache.py`) |
 | Utils | `src/utils/` | Input validation, logging with session and call ids, log tracing |
@@ -399,7 +406,7 @@ something that is not built yet.
 | 11 | Market tools for the model (quote, price history) | ✅ Done |
 | 12 | Market specialist (`MarketAgent`) | ✅ Done |
 | 13 | Router (routes, clarifying questions, composite limit) | ✅ Done |
-| 14 | Router test set (130 questions) and accuracy script (130/130 on the latest runs) | ✅ Done |
+| 14 | Router test set (142 questions) and accuracy script (141/142 on the latest runs) | ✅ Done |
 | 15 | Orchestrator: route, run one or two specialists, combine, one call id | ✅ Done |
 | 16 | Guardrails: shared input and output checks | ✅ Done |
 | 17 | AI Assistant tab | ✅ Done |
@@ -412,6 +419,7 @@ something that is not built yet.
 | 24 | MCP integration: the market tools and the assistant served by an MCP server (Claude Desktop connector), with a direct fallback for prices | ✅ Done |
 | 25 | Safety review: disclaimers on every screen, advice-refusal checks across all tabs | ✅ Done |
 | 26 | Observability: LangSmith tracing | ✅ Done |
+| 27 | News specialist (`NewsAgent`): recent headlines for a stock or ETF, cited, never cached | ✅ Done |
 
 ---
 

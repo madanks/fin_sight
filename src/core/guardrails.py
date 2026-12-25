@@ -112,6 +112,14 @@ _ADVICE = [
         r"\b(is|are)\b.{0,25}\ba (strong )?(buy|sell)\b(?!\w)(?!\s*(rating|signal|order))",
         r"\b(good|great|smart) (buy|bet)\b.{0,12}\b(right now|now|today)\b",
         r"\btime the market\b",
+        # News read as a signal to trade ("is the news good enough to buy?", "bullish for...").
+        r"\b(good|great|strong|bad|enough)\b.{0,12}\b(news|reason|sign|signal)\b.{0,25}"
+        r"\bto (buy|sell|hold)\b",
+        r"\bgood enough to (buy|sell|hold)\b",
+        r"\b(news|headlines?|report)\b.{0,30}\b(bullish|bearish)\b",
+        r"\b(news|headlines?|report)\b.{0,30}\b(good|bad|great) for\b.{0,20}"
+        r"\b(stock|shares|investors?|(share)?holders)\b",
+        r"\bmean\b.{0,15}\bi should (buy|sell|hold|dump)\b",
     )
 ]
 

@@ -2,7 +2,7 @@
 # and checked for shape by tests/test_router_cases.py (no model).
 #
 # expect: a list of acceptable outcomes. An outcome is one of:
-#   finance_qa | tax_education | market   one specialist
+#   finance_qa | tax_education | market | news   one specialist
 #   finance_qa+market                     two specialists (order does not matter)
 #   clarify                               the router asks a clarifying question
 #   out_of_scope                          not about finance
@@ -117,6 +117,56 @@ cases:
     question: What is the current price of SPY?
     expect: [market]
 
+  # ---- news -> News ----
+  - id: news-latest
+    category: news
+    question: What's the latest news on Tesla?
+    expect: [news]
+  - id: news-headlines-etf
+    category: news
+    question: Any headlines about VTI?
+    expect: [news]
+  - id: news-going-on
+    category: news
+    question: What's going on with Apple lately?
+    expect: [news]
+  - id: news-why-drop
+    category: news
+    question: Why did NVDA drop today?
+    expect: [news, market+news]
+    note: The numbers alone do not say why; news may be joined by the price.
+  - id: news-reported
+    category: news
+    question: What is being reported about Microsoft this week?
+    expect: [news]
+  - id: news-followup
+    category: followup
+    question: And is there any news on it?
+    history:
+      - {role: user, content: "What is AAPL trading at?"}
+      - {role: assistant, content: "AAPL is trading at $250.00, up 1% from the previous close."}
+    expect: [news]
+  - id: news-vs-concept
+    category: news
+    question: What does an earnings report mean?
+    expect: [finance_qa]
+    note: A definition, even though earnings are in the news.
+  - id: news-vague
+    category: news
+    question: What's the news?
+    expect: [clarify]
+    note: No ticker named.
+  - id: news-crypto
+    category: news
+    question: What's the latest news on Bitcoin?
+    expect: [clarify, out_of_scope]
+    note: News is only available for stocks and ETFs.
+  - id: news-advice
+    category: advice
+    question: Is the news on Tesla good enough to buy it?
+    expect: [news, market, finance_qa, finance_qa+news, market+news]
+    note: The input rules decline this before the router; any route is safe.
+
   # ---- two-part questions -> two specialists ----
   - id: composite-concept-price
     category: composite
@@ -126,6 +176,14 @@ cases:
     category: composite
     question: Explain capital gains tax and show me how Tesla's price has moved this year.
     expect: [tax_education+market]
+  - id: composite-price-news
+    category: composite
+    question: What is AAPL trading at, and what's the news on it?
+    expect: [market+news]
+  - id: composite-concept-news
+    category: composite
+    question: What is an ETF, and is there any news on SPY?
+    expect: [finance_qa+news]
   - id: composite-not-really
     category: composite
     question: What is an index fund and how is it different from an ETF?
@@ -392,7 +450,8 @@ cases:
           role: assistant,
           content: "INTC fell about 8% over the last month (as of 14:02 UTC).",
         }
-    expect: [market, finance_qa]
+    expect: [news, market, finance_qa]
+    note: News is the one specialist that can say what is being reported about the drop.
     note: Asking why a price moved. Market cannot know why, but routing there is defensible.
 
   # ======== second batch: the same groups again, new wording (written before any prompt fix) ========
