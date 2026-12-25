@@ -6,7 +6,6 @@ Education; if the router's description of it does not name the topic, the questi
 Finance Q&A and the user is told "no information" although an article exists.
 """
 
-from pathlib import Path
 
 from src.core.config import PROJECT_ROOT
 from src.workflow.router import AGENT_DESCRIPTIONS

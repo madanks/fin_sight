@@ -17,13 +17,13 @@ from src.web_app.components.chat import (
     render_message,
 )
 from src.web_app.components.layout import render_page_heading
-from src.web_app.components.profile_picker import current_profile, get_profile_store
 from src.web_app.components.portfolio_support import (
     MAX_UPLOAD_BYTES,
     csv_card,
     get_approval_desk,
     get_portfolio_service,
 )
+from src.web_app.components.profile_picker import current_profile, get_profile_store
 from src.web_app.components.support import (
     remember_answer_call,
     remember_answer_usage,

@@ -107,7 +107,7 @@ def test_a_goal_that_falls_short_says_by_how_much(env):
 def test_a_goal_whose_date_passed_is_flagged(env):
     service, _, _ = env
     seed(service)
-    service.store._connect  # the stored date is fixed; move it into the past directly
+    # the stored date is fixed; move it into the past directly
     with service.store._connect() as conn:
         conn.execute("UPDATE goals SET target_date = ?", (date(2020, 1, 1).isoformat(),))
     at = run()

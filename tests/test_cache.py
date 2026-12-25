@@ -1,7 +1,6 @@
 import sqlite3
 
 import pytest
-
 import yaml
 
 from src.core.config import CONFIG_PATH, build_settings

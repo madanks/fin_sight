@@ -7,7 +7,6 @@ import pytest
 from src.core.approval import (
     ApprovalError,
     ApprovedProposal,
-    Change,
     ProposalRegistry,
 )
 from src.core.portfolio import (

@@ -8,11 +8,11 @@ from unittest.mock import MagicMock
 import yaml
 
 from src.agents.market_agent import (
-    ERROR_ANSWER,
-    MARKET_PROMPT,
     DECLINE_ADVICE,
     DECLINE_GENERIC,
     DECLINE_PREDICTION,
+    ERROR_ANSWER,
+    MARKET_PROMPT,
     NO_DATA_ANSWER,
     MarketAgent,
     is_clarifying_question,

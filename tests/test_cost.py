@@ -1,10 +1,9 @@
 """Cost work: the per-question usage meter, the router model setting, and saved answers."""
 
+import contextvars
 import sqlite3
-import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-import contextvars
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -14,14 +13,15 @@ import yaml
 
 from src.core.answer_cache import AnswerCache, knowledge_signature, make_key, normalise
 from src.core.config import CONFIG_PATH, build_settings
+from src.core.disclaimer import SHORT_DISCLAIMER, with_disclaimer
 from src.core.llm import LLMClient
 from src.core.profile import Profile
-from src.core.usage import Price, Usage, UsageMeter, record, usage_context
+from src.core.usage import Price, Usage, record, usage_context
+from src.rag.retriever import Source
 from src.workflow.orchestrator import CACHEABLE_AGENTS, AgentAnswer, Orchestrator
 from src.workflow.router import Route
-from tests.test_orchestrator import ALL, agents_route, build, settings as orch_settings, spec
-from src.core.disclaimer import SHORT_DISCLAIMER, with_disclaimer
-from src.rag.retriever import Source
+from tests.test_orchestrator import ALL, agents_route, build, spec
+from tests.test_orchestrator import settings as orch_settings
 
 
 def settings(**env):
@@ -174,7 +174,7 @@ def test_router_model_can_be_set_in_config():
 
 
 def test_the_router_sends_its_model_and_it_is_priced_and_logged_as_that_model():
-    from src.workflow.router import Router, RouteChoice
+    from src.workflow.router import RouteChoice, Router
 
     s = replace(settings(), router=replace(settings().router, model="gpt-4o-mini"))
     client = fake_openai()
@@ -445,11 +445,11 @@ def test_the_log_says_a_saved_answer_was_used_without_the_question(cache, caplog
 
 
 def usage_debug_app(saved=False):
-    import streamlit as st
+
+    from types import SimpleNamespace
 
     from src.core.usage import Usage
     from src.web_app.components.support import remember_answer_usage, render_debug_expander
-    from types import SimpleNamespace
 
     resp = SimpleNamespace(cached=saved, usage=Usage(3, 1613, 130, 0, 0.000866))
     remember_answer_usage(resp)
@@ -482,8 +482,8 @@ def test_support_info_before_any_question():
 
 
 def test_a_change_to_a_specialists_categories_invalidates_saved_answers(cache):
-    from src.agents.qa_agent import TAX_EDUCATION
     import src.workflow.orchestrator as orch_mod
+    from src.agents.qa_agent import TAX_EDUCATION
 
     specialists = {"finance_qa": spec("Finance Q&A", ALL_ANSWER(), SHORT_DISCLAIMER)}
     before, _ = orch_with_cache(agents_route("finance_qa"), specialists, cache)

@@ -25,11 +25,11 @@ Two different checks, because they answer different questions:
 |---|---|---|
 | Question | Does the code do what it should? | Is the model's behaviour good enough? |
 | Model | Fake OpenAI, vector store and providers | The real model |
-| Cost / keys | Free, no keys, about 40 seconds for all 798 | A few cents and about two minutes for the 130 router questions; needs `OPENAI_API_KEY` |
+| Cost / keys | Free, no keys, about 40 seconds for all 799 | A few cents and about two minutes for the 130 router questions; needs `OPENAI_API_KEY` |
 | Result | Pass / fail | A score, with the misses listed |
 | Command | `pytest -q` | `python scripts/eval_router.py` |
 
-### Automated tests (798 passed in about 40 s on the latest run)
+### Automated tests (799 passed in about 40 s on the latest run)
 
 | Area | What is checked |
 |---|---|
@@ -57,6 +57,7 @@ Two different checks, because they answer different questions:
 | Goals tab | Calculator without a profile; the three headline figures (hand-checked); shortfall wording; passed dates flagged; add, update (via Edit) and remove make a card and save nothing until Approve; Reject changes nothing |
 | Tracing | Off without a key or when disabled; a failing SDK never breaks an answer and warns once; errors recorded by type only; spans nest; only counts and names recorded (never questions, history, names, goals, answers, tool arguments or messages); the scrub filter; the real SDK against a throwaway local server whose received bytes contain the tree and call id but no secrets |
 | Cost and saved answers | Tokens and cost add up per question across threads and never leak between questions; an unpriced model gives tokens only; failed calls are not counted; a repeat is served with no router or specialist call; level, risk and goals (not the name) split the cache; follow-ups, prices, portfolios, goals, declined, failed and ungrounded answers are never saved; the input guardrail still runs first; edits to articles, prompts or categories stop old answers matching; expiry, cap, thread safety and a broken file; the file holds no question or name |
+| Test isolation | A shared `conftest.py` blanks the LangSmith key and tracing switches for every test, so the suite never sends a trace to a real account (a real key in `.env` had made it do so) |
 | Support references | A copyable `session · call` line on errors; no internals shown |
 
 ### Router eval

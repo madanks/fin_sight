@@ -7,7 +7,11 @@ import pytest
 
 from src.core.approval import ApprovalError, ApprovedProposal, ProposalRegistry
 from src.core.goal_math import (
-    GoalMathError, future_value, months_to_reach, project, required_monthly,
+    GoalMathError,
+    future_value,
+    months_to_reach,
+    project,
+    required_monthly,
 )
 from src.core.goals import MAX_GOALS, GoalError, GoalStore, add_years, clean_goal
 from src.core.portfolio import PortfolioError, PortfolioStore

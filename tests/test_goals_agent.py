@@ -9,7 +9,12 @@ import pytest
 import yaml
 
 from src.agents.goals_agent import (
-    DECLINE_GENERIC, ERROR_ANSWER, NO_DATA_ANSWER, NO_PROFILE_NOTE, NOT_SAVED, WAITING_NOTE,
+    DECLINE_GENERIC,
+    ERROR_ANSWER,
+    NO_DATA_ANSWER,
+    NO_PROFILE_NOTE,
+    NOT_SAVED,
+    WAITING_NOTE,
     GoalsAgent,
 )
 from src.core.approval import ApprovalError, ProposalRegistry

@@ -20,7 +20,7 @@ from src.core.llm import LLMClient
 from src.core.profile import Profile, profile_prompt_section
 from src.rag.knowledge import CATEGORIES
 from src.rag.retriever import Retriever, Source
-from src.utils.logging import get_logger, call_context
+from src.utils.logging import call_context, get_logger
 from src.utils.validation import ValidationError, clean_query
 
 log = get_logger(__name__)
@@ -33,7 +33,8 @@ _BASE_RULES = """Rules:
 - Never recommend specific securities, funds or allocations for the user, and
   never predict prices. Explain concepts and trade-offs instead.
 - Keep answers concise: about 100 words, never more than 140. A short explanation, then at
-  most three bullet points if helpful. Answer the question asked; skip background it did not ask for."""
+  most three bullet points if helpful. Answer the question asked; skip background it did not
+  ask for."""
 
 FINANCE_PROMPT = f"""You are FinSight, a friendly financial-education assistant.
 

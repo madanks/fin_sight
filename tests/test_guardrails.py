@@ -1,7 +1,6 @@
 """Guardrails: what is blocked, what must still be answered, and how the orchestrator uses them."""
 
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import pytest
 import yaml

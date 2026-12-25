@@ -20,7 +20,12 @@ from pathlib import Path
 from src.core.approval import ApprovedProposal
 from src.core.config import Settings, get_settings
 from src.core.goal_math import (
-    MAX_AMOUNT, MAX_MONTHLY, MAX_YEARS, MIN_YEARS, GoalMathError, check_rate,
+    MAX_AMOUNT,
+    MAX_MONTHLY,
+    MAX_YEARS,
+    MIN_YEARS,
+    GoalMathError,
+    check_rate,
 )
 from src.utils.logging import get_logger
 

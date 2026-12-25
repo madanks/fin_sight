@@ -229,8 +229,8 @@ def test_an_empty_registry_sends_no_tools():
 
 
 def test_logs_are_traceable_and_keep_arguments_out_of_info(tmp_path):
-    from src.utils.logging import setup_logging
     from src.utils.log_trace import trace
+    from src.utils.logging import setup_logging
 
     log_file = tmp_path / "t.log"
     setup_logging("INFO", log_file)

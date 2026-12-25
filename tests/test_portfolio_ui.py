@@ -7,8 +7,8 @@ from src.agents.portfolio_agent import WAITING_NOTE
 from src.core.approval import ProposalRegistry, ProposalView
 from src.core.portfolio import Holding, PortfolioError, PortfolioStore
 from src.core.profile import Profile
-from src.tools.market_types import MarketDataError
 from src.tools.approval_desk import ApprovalDesk
+from src.tools.market_types import MarketDataError
 from src.tools.portfolio_service import PortfolioService
 from src.utils.logging import setup_logging
 from src.web_app.pages import assistant

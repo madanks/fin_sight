@@ -5,8 +5,8 @@ import pytest
 import yaml
 
 from src.core.config import CONFIG_PATH, ConfigError, build_settings
-from src.rag.citations import check_citations
 from src.rag.chunker import Chunk, chunk_article, split_sections, split_text
+from src.rag.citations import check_citations
 from src.rag.knowledge import Article, load_articles
 from src.rag.retriever import Retrieval, Retriever
 from src.rag.vector_store import NumpyStore, PineconeStore, SearchHit, build_vector_store

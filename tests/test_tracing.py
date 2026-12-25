@@ -290,8 +290,8 @@ def test_a_declined_question_records_the_rule_not_the_text(rec):
 
 
 def test_a_crashing_specialist_is_flagged_without_its_message(rec):
-    from tests.test_orchestrator import spec
     from src.core.disclaimer import SHORT_DISCLAIMER
+    from tests.test_orchestrator import spec
 
     orch, _, _ = build(
         agents_route("finance_qa"),
@@ -367,8 +367,8 @@ def test_tool_rounds_show_as_separate_model_calls_with_the_tool_inside(rec):
 
 
 def test_a_failed_model_call_is_recorded_by_error_type(rec):
-    from openai import AuthenticationError
     import httpx
+    from openai import AuthenticationError
 
     err = AuthenticationError(
         "Incorrect key sk-ZEBRA-KEY", response=httpx.Response(401, request=httpx.Request(

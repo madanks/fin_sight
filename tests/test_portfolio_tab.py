@@ -7,8 +7,8 @@ from src.core.approval import ProposalRegistry
 from src.core.disclaimer import PORTFOLIO_DISCLAIMER
 from src.core.portfolio import Holding, PortfolioStore
 from src.core.profile import Profile
-from src.tools.market_types import MarketDataError, Quote
 from src.tools.approval_desk import ApprovalDesk
+from src.tools.market_types import MarketDataError, Quote
 from src.tools.portfolio_service import PortfolioService
 from src.utils.logging import setup_logging
 from src.web_app.pages import portfolio

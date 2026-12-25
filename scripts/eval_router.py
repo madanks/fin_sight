@@ -10,8 +10,8 @@ Every routing call is logged under session id "eval", so the run can be traced w
 """
 
 import argparse
-from dataclasses import replace
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))

@@ -26,8 +26,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from src.agents.market_agent import MarketAgent
 from src.agents.goals_agent import GoalsAgent
+from src.agents.market_agent import MarketAgent
 from src.agents.portfolio_agent import WAITING_NOTE, PortfolioAgent
 from src.agents.qa_agent import FINANCE_PROMPT, FINANCE_QA, TAX_EDUCATION, TAX_PROMPT, QAAgent
 from src.core import guardrails
@@ -42,17 +42,17 @@ from src.core.disclaimer import (
     strip_disclaimers,
     with_disclaimer,
 )
-from src.core.llm import LLMClient
 from src.core.goals import GoalStore
+from src.core.llm import LLMClient
 from src.core.portfolio import PortfolioStore
 from src.core.profile import Profile, profile_prompt_section
-from src.rag.citations import check_citations, renumber_citations
-from src.rag.retriever import Retriever, Source
-from src.tools.market_data import build_market_data
-from src.tools.goal_service import GoalService
-from src.tools.portfolio_service import PortfolioService
 from src.core.tracing import traced
 from src.core.usage import Usage, usage_context
+from src.rag.citations import check_citations, renumber_citations
+from src.rag.retriever import Retriever, Source
+from src.tools.goal_service import GoalService
+from src.tools.market_data import build_market_data
+from src.tools.portfolio_service import PortfolioService
 from src.utils.logging import call_context, get_logger
 from src.workflow.router import Route, Router
 

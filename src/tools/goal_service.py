@@ -11,7 +11,13 @@ from datetime import date
 
 from src.core.approval import ApprovalError, Change, Proposal, ProposalRegistry
 from src.core.goal_math import (
-    SPREAD, GoalMathError, Projection, check_rate, default_rate, months_to_reach, project,
+    SPREAD,
+    GoalMathError,
+    Projection,
+    check_rate,
+    default_rate,
+    months_to_reach,
+    project,
 )
 from src.core.goals import MAX_GOALS, Goal, GoalError, GoalStore, clean_goal
 from src.utils.logging import get_logger

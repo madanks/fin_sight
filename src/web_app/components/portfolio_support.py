@@ -12,11 +12,11 @@ import streamlit as st
 
 from src.core.approval import ProposalView
 from src.core.config import get_settings
+from src.tools.approval_desk import ApprovalDesk
+from src.tools.goal_service import GoalService
 from src.tools.portfolio_service import PortfolioService, describe
 from src.utils.logging import get_logger
 from src.web_app.components.approval import proposal_to_dict
-from src.tools.approval_desk import ApprovalDesk
-from src.tools.goal_service import GoalService
 from src.workflow.orchestrator import build_goal_service, build_portfolio_service
 
 log = get_logger(__name__)
