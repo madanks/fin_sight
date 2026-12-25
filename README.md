@@ -19,9 +19,9 @@ answer cites its sources and is labelled as education, not advice.
 - [Markets tab](docs/tabs/markets.md#markets-tab)
 - [Financial Goals tab](docs/tabs/goals.md#financial-goals-tab)
 - [User profiles (no login)](docs/profiles.md#user-profiles-no-login)
-- [MCP server](docs/mcp.md#mcp-server)
 - [Design decisions](#design-decisions)
 - [Tool calling](#tool-calling)
+- [MCP server](#mcp-server)
 - [Workflow and specialists](docs/workflow.md#workflow-and-specialists)
 - [Rate limits and caching](#rate-limits-and-caching)
 - [Knowledge base](#knowledge-base)
@@ -44,7 +44,7 @@ overview, architecture, design decisions, setup and status.
 | Page | What it covers |
 |---|---|
 | [AI Assistant tab](docs/tabs/assistant.md) | The chat: starter questions, labels, sources, data notes, history, errors |
-| [MCP server](docs/mcp.md) | The market tools and the assistant (ask and knowledge search) as an MCP server for Claude Desktop, the client, the fallback, ids across processes |
+| [MCP server](docs/mcp.md) | One MCP server for the market tools (used by the app) and the assistant, `ask_finsight` and `search_knowledge_base` (for Claude Desktop), with the client, the fallback and how to connect |
 | [Markets tab](docs/tabs/markets.md) | Quote card and chart, the Market specialist and its tools |
 | [Portfolio tab](docs/tabs/portfolio.md) | Holdings dashboard, the Portfolio specialist and the approval step |
 | [Financial Goals tab](docs/tabs/goals.md) | Goal projections, the Goals specialist, saved goals behind approval |
@@ -98,7 +98,7 @@ flowchart TB
 
     subgraph DATA["Data and tools"]
         KB[("Knowledge base<br/>Pinecone / NumPy")]:::built
-        MT["Market tools"]:::built --> MD["MarketData<br/>cache first"]:::built
+        MT["Market tools<br/>via MCP server"]:::built --> MD["MarketData<br/>cache first"]:::built
         MD --> C[("Cache · SQLite")]:::built
         MD --> YF["yfinance"]:::built
         YF -. backup .-> AV["Alpha Vantage<br/>25 calls/day"]:::built
@@ -232,6 +232,23 @@ and `LLMClient.complete_with_tools` in `src/core/llm.py`.
   call, so the UI can show which tools were used.
 - Every tool call is logged under the caller's call id (`tool call name=…
 ok=… duration_ms=…`). Argument values are DEBUG only; output is capped.
+
+---
+
+## MCP server
+
+FinSight runs **one MCP server** (`python -m src.tools.mcp_server`, over stdio) with four tools in
+two groups. Details, settings and how to connect Claude Desktop are in
+[docs/mcp.md](docs/mcp.md).
+
+| Group | Tools | Who uses them |
+|---|---|---|
+| Market data | `get_stock_quote`, `get_price_history` | The Market specialist reads prices through the server and falls back to the same tools in-process if it is down |
+| The assistant | `ask_finsight`, `search_knowledge_base` | MCP clients such as Claude Desktop: the whole assistant answers with sources, or the article passages are returned for the client to cite |
+
+The assistant tools use the app's guardrails, are read-only (no profile, nothing can be saved or
+approved) and `ask_finsight` is limited to 12 questions a minute because each costs a model call.
+Set `mcp.assistant_tools: false` in `config.yaml` to offer only the price tools.
 
 ---
 

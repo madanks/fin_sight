@@ -4,22 +4,38 @@
 
 ## MCP server
 
-**MCP** (Model Context Protocol) is a standard way for an app to call tools that live in another
-process. FinSight exposes its two market tools, `get_stock_quote` and `get_price_history`, as an
-MCP server, and the Market specialist reads prices through it. Code: `src/tools/mcp_server.py`
-(the server) and `src/tools/mcp_client.py` (the app's side).
+**MCP** (Model Context Protocol) is a standard way for a program to call tools that live in
+another process. FinSight has **one MCP server** (`src/tools/mcp_server.py`, started with
+`python -m src.tools.mcp_server`) that serves two things:
+
+| For | Tools | Used by |
+|---|---|---|
+| **Market data** | `get_stock_quote`, `get_price_history` | The app's Market specialist, through the MCP client (`src/tools/mcp_client.py`), and any MCP client |
+| **The FinSight assistant** | `ask_finsight`, `search_knowledge_base` | MCP clients such as Claude Desktop (`src/tools/mcp_assistant.py`); the app itself does not use these |
 
 ```
-Market specialist ──tool call──► ToolRegistry ──► MCP client ──stdio──► MCP server (own process)
-                                      │                                      │
-                                      └── falls back to the same tool ◄──    └── MarketData: cache,
-                                          in-process if the server             yfinance, Alpha Vantage
-                                          is down or too slow                  and its 25-a-day budget
+Inside the app:
+Market specialist ──► ToolRegistry ──► MCP client ──stdio──► ┐
+                           │ falls back to the same tool     │
+                           └─ in-process if the server is    │
+                              down or too slow               │
+                                                             ▼
+Claude Desktop, or any MCP client ──stdio──────────►  MCP server (own process)
+                                                        ├─ get_stock_quote, get_price_history
+                                                        │     └─ MarketData: cache, yfinance,
+                                                        │        Alpha Vantage and its 25-a-day budget
+                                                        └─ ask_finsight, search_knowledge_base
+                                                              └─ orchestrator (router, specialists,
+                                                                 guardrails) and the retriever
 ```
+
+The first half of this page explains the market tools and the app's client; the assistant tools
+and how to connect Claude Desktop are under
+[The assistant as an MCP connector](#the-assistant-as-an-mcp-connector-for-claude-desktop-and-other-mcp-clients).
 
 ### Why it is built this way
 
-- **The same tools, not new ones.** The server wraps the exact functions in `market_tools.py`
+- **The same tools, not new ones.** For prices the server wraps the exact functions in `market_tools.py`
   against the same `MarketData`, so a price is identical whichever way it is reached (checked by
   a test that compares the figures, and live).
 - **The cache and the daily Alpha Vantage budget are shared.** Both live on disk (SQLite), so the
@@ -37,6 +53,10 @@ Market specialist ──tool call──► ToolRegistry ──► MCP client ─
   not through MCP.
 - **Started early.** The server starts in the background when the assistant is created, so the
   first price question is not slowed by process start-up (about 0.7 s on this machine).
+- **One server for both jobs.** The assistant tools run in the same process as the price tools,
+  on the same market data, cache, budget, logs and ids, so there is one entry to configure and
+  nothing to keep in step. The assistant inside the server is built with the server's own market
+  data, so it never starts a second server.
 
 ### The assistant as an MCP connector (for Claude Desktop and other MCP clients)
 
@@ -115,7 +135,9 @@ it, or with `enabled: false`, the tools run directly and the start-up check says
 ```
 
 It speaks MCP on stdin and stdout and waits, so it prints nothing; any MCP client can connect to
-it (it is a standard stdio server). The app starts and stops it for you.
+it (it is a standard stdio server). The app starts and stops it for you; Claude Desktop starts
+its own copy from its config (see below). Set `mcp.assistant_tools: false` to offer only the two
+price tools.
 
 ### Traceability
 
@@ -131,7 +153,9 @@ never rotate one file). `python scripts/trace_logs.py <call id>` merges both log
 ... | e2e-mcp-ok | 62b2df70 | src.core.tooling        | tool call name=get_stock_quote ok=true duration_ms=1487
 ```
 
-When it falls back, the log has `mcp fallback tool=get_stock_quote transport=direct reason=...`.
+A call from Claude Desktop carries no FinSight ids, so the server gives it its own (session `mcp`,
+a fresh call id), and `mcp ask answered answer_call=... request_call=...` ties the assistant's
+own call id to it. When the app's price lookup falls back, the log has `mcp fallback tool=get_stock_quote transport=direct reason=...`.
 The LangSmith trace gets an `mcp.call` step under the tool step with `transport=mcp` or
 `transport=direct_fallback`, so a trace shows which way each price came.
 
@@ -140,8 +164,8 @@ Only ids that look like ids are accepted from the client (letters, digits, `_` a
 
 ### Privacy
 
-The server's own log lines hold the tool name, ok or failed, and timings; never a price or a
-provider's error message. The client logs and trace steps hold the tool name, transport,
+The server's own log lines hold the tool name, ok or failed, and timings; never a price, a
+provider's error message, a question, an answer or a passage. The client logs and trace steps hold the tool name, transport,
 timings and an exception type name. A tool crash shows the model only "The tool failed. Try
 again later.", with the details in the log. The server loads its own `.env`, so no key is passed
 through the client. The ticker the user typed goes to a process on the same machine, nowhere else.
