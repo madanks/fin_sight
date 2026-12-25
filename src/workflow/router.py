@@ -40,8 +40,11 @@ AGENT_DESCRIPTIONS: dict[str, str] = {
     "tax_education": (
         "How taxes work in general, and what these tax topics ARE (it holds the only articles on "
         "them): capital gains and losses, cost basis, how dividends are taxed, tax brackets and "
-        "marginal rates, deductions vs credits, tax-loss harvesting and the wash sale rule, "
-        "529 education savings plans and HSAs (health savings accounts)."
+        "marginal rates, deductions vs credits, the standard deduction vs itemizing, the child "
+        "tax credit and the earned income tax credit, paycheck withholding (Form W-4), estimated "
+        "tax payments, payroll taxes (Social Security and Medicare), tax on interest income, "
+        "tax-loss harvesting and the wash sale rule, 529 education savings plans and HSAs "
+        "(health savings accounts)."
     ),
     "market": (
         "Live market data for stocks and ETFs only: the current price of a named stock or "

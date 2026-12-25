@@ -77,7 +77,7 @@ class Profile:
         """Article level retrieval should prefer for this user, or None for no preference.
 
         Beginners are steered to beginner articles. Intermediate users get every
-        level ranked by relevance: only 12 of the 67 articles are intermediate,
+        level ranked by relevance: only 26 of the 100 articles are intermediate,
         and the beginner ones are still a useful foundation.
         """
         return "beginner" if self.level == "beginner" else None

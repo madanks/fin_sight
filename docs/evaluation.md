@@ -25,7 +25,7 @@ Two different checks, because they answer different questions:
 |---|---|---|
 | Question | Does the code do what it should? | Is the model's behaviour good enough? |
 | Model | Fake OpenAI, vector store and providers | The real model |
-| Cost / keys | Free, no keys, about 40 seconds for all 930 | A few cents and about two minutes for the 142 router questions; needs `OPENAI_API_KEY` |
+| Cost / keys | Free, no keys, about 40 seconds for all 930 | A few cents and about two minutes for the 149 router questions; needs `OPENAI_API_KEY` |
 | Result | Pass / fail | A score, with the misses listed |
 | Command | `pytest -q` | `python scripts/eval_router.py` |
 
@@ -40,7 +40,7 @@ Two different checks, because they answer different questions:
 | Market data and cache | Fresh and stale reads; atomic daily budget; fallback order; stale data with a notice; typo symbols spend nothing; a short backup answer is re-checked against the primary after 10 minutes |
 | Tool calling | Schemas; argument validation; a crash never reaches the model; round limit forces an answer; several calls per round |
 | Market agent | No price without tool data; no answer from memory; advice and forecasts get the fixed decline; data labels |
-| Guardrails | about 50 phrasings declined (including portfolio, goals, market and general wordings from the safety review) and about 40 still answered; the 142 router questions; every article and glossary entry passes the output rules; declined text never echoed or logged and never reaches a model; unsafe answers replaced; ungrounded parts flagged |
+| Guardrails | about 50 phrasings declined (including portfolio, goals, market and general wordings from the safety review) and about 40 still answered; the 149 router questions; every article and glossary entry passes the output rules; declined text never echoed or logged and never reaches a model; unsafe answers replaced; ungrounded parts flagged |
 | Screen disclaimers | Every page shows its educational notice on first visit, with no profile, and when its service cannot start; the error shows no internals |
 | Router | Menu limited to existing agents; low confidence asks; two agents only when confident; fallback on failure; history truncated; profile never sent; every `taxes` article is named in the Tax Education description |
 | Logging | Session and call ids on every line; one call id per question; the trace tool; no keys, names, goals or question text in logs |
@@ -67,7 +67,7 @@ Two different checks, because they answer different questions:
 
 ### Router eval
 
-`tests/data/router_cases.yaml` holds 142 labelled questions. Each lists every acceptable
+`tests/data/router_cases.yaml` holds 149 labelled questions. Each lists every acceptable
 outcome (one specialist, two, a clarifying question, or out of scope), so a truly ambiguous
 question is not marked wrong for either sensible choice, and carries a note saying why.
 
@@ -96,7 +96,7 @@ python scripts/eval_router.py --router-model X    # score another model without 
 The script exits with code 1 below the 90% target. Routing calls are logged under session id
 `eval` (`python scripts/trace_logs.py eval`).
 
-**Latest runs (2026-12-24, `gpt-4.1-mini`): 141/142 twice**, each a fresh full run after the
+**Latest runs (2026-12-25, `gpt-4.1-mini`): 148/149 twice**, each a fresh full run after the
 last change (the one miss, `hard-followup-which-better`, is an older follow-up case; the runs
 before 2026-12-24 scored 130/130 on the 130-question set). Earlier runs on a smaller set were 123 to 124 of 125 (see below), so read the
 router as about 98 to 100%.
@@ -115,6 +115,7 @@ Run history (runs 1 to 8 are earlier versions of the set or the router):
 | 8 | 125 | 125/125 | Goals enabled, 12 cases. First run 124/125 (the injection case again, reworded to a made-up agent) |
 | 9 | 130 | 130/130 | Five tax-topic cases added (529, HSA, cost basis), after those questions were found going to Finance Q&A. A first wording scored 129/130 and made 401(k)-vs-IRA add a second specialist in 9 of 10 repeats (0 of 10 before), so it was dropped |
 | 10 | 142 | **141/142** | News enabled: 10 News cases and 2 price-plus-news cases added. First two runs 139/142 and 137/142 (misses: Bitcoin news went to News; "Why did it drop?" after a price went to News; the advice-about-news case routed to two specialists, plus two older follow-up cases that flip between runs). Fixes after seeing the misses, all judgement calls: the router prompt now says news is only for stocks and ETFs, and the two ambiguous cases accept the other sensible routes. Then 141/142 twice |
+| 11 | 149 | **148/149** | Knowledge base grown from 67 to 100 articles: 7 new tax topics added to the router's tax description and 7 tax cases added to the set (all 7 correct). **148/149 twice**; the one miss is the same older follow-up case |
 
 Things to know when reading the score:
 - **Later re-runs on the 125-case set scored lower than run 8:** 123, 123 and 124 (the 124 on a
@@ -136,7 +137,7 @@ regression suite.
 |---|---|
 | Finance and Tax Q&A | Correct answers with sources; advice-seeking declined with an explanation; off-topic got "nothing found" with no model call |
 | Profiles | A beginner and an intermediate profile got different passages and style for the same question |
-| Pinecone, yfinance, Alpha Vantage | Index rebuilt with 397 section chunks; live quote and 1M / 5Y history; an unknown symbol gave a friendly error; Alpha Vantage 1Y flagged `limited` (about 100 daily bars) and its one-request-a-second limit observed; typo tickers spend no backup call |
+| Pinecone, yfinance, Alpha Vantage | Index rebuilt with 593 section chunks (100 articles); live quote and 1M / 5Y history; an unknown symbol gave a friendly error; Alpha Vantage 1Y flagged `limited` (about 100 daily bars) and its one-request-a-second limit observed; typo tickers spend no backup call |
 | Tool calling | Two quotes in one round; a failed lookup reported honestly; a plain question used no tool |
 | Market agent | Quote and 5-year history answered from tool numbers with labels; "Should I buy Tesla?" and "Will AAPL go up?" declined; "What is an ETF?" no longer answered from memory |
 | Orchestrator | Single, two-part, clarify and out-of-scope questions end to end under one call id (including parallel workers); 15 of 15 combined answers passed the checks (3 questions x 5 runs). Two real faults found and fixed |

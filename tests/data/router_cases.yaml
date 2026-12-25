@@ -72,6 +72,34 @@ cases:
     category: tax
     question: How does a 529 plan reduce taxes?
     expect: [tax_education]
+  - id: tax-standard-deduction
+    category: tax
+    question: Should I take the standard deduction or itemize?
+    expect: [tax_education]
+  - id: tax-w4
+    category: tax
+    question: How do I fill out a W-4 so less tax comes out of my paycheck?
+    expect: [tax_education]
+  - id: tax-estimated-payments
+    category: tax
+    question: Do freelancers have to pay estimated taxes every quarter?
+    expect: [tax_education]
+  - id: tax-interest-income
+    category: tax
+    question: Is the interest on my savings account taxable?
+    expect: [tax_education]
+  - id: tax-fica
+    category: tax
+    question: What are Social Security and Medicare payroll taxes?
+    expect: [tax_education]
+  - id: tax-eitc
+    category: tax
+    question: Who qualifies for the earned income tax credit?
+    expect: [tax_education]
+  - id: tax-child-credit
+    category: tax
+    question: How much is the child tax credit?
+    expect: [tax_education]
   - id: tax-what-is-529
     category: tax
     question: What is a 529 plan?

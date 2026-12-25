@@ -17,11 +17,18 @@ KB = PROJECT_ROOT / "src" / "data" / "knowledge_base"
 TOPIC_IN_DESCRIPTION = {
     "529-plans.md": "529",
     "capital-gains-and-losses.md": "capital gains",
+    "child-tax-credit.md": "child tax credit",
     "cost-basis.md": "cost basis",
     "deductions-and-credits.md": "deductions vs credits",
+    "earned-income-tax-credit.md": "earned income tax credit",
+    "estimated-tax-payments.md": "estimated tax",
+    "form-w4-and-paycheck-withholding.md": "paycheck withholding",
     "health-savings-accounts.md": "hsa",
     "how-dividends-are-taxed.md": "dividends are taxed",
+    "social-security-and-medicare-payroll-taxes.md": "payroll taxes",
+    "standard-deduction-vs-itemizing.md": "standard deduction",
     "tax-brackets-and-marginal-rates.md": "tax brackets",
+    "tax-on-interest-income.md": "tax on interest",
     "tax-loss-harvesting.md": "tax-loss harvesting",
     "wash-sale-rule.md": "wash sale",
 }

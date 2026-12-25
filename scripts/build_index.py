@@ -36,7 +36,8 @@ def main() -> int:
         for hit in result.hits:
             print(f"{hit.score:.3f}  {hit.chunk.title}  [{hit.chunk.id}]")
         print("\nSources:")
-        for source in result.sources:
+        for number in range(1, len(result.hits) + 1):
+            source = result.source(number)
             print(f"- {source.title}: {source.url}")
     return 0
 

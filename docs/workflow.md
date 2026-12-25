@@ -68,7 +68,7 @@ clarifying question, `out_of_scope`); code then enforces the rules:
 
 All thresholds are in `config.yaml` under `router:`.
 
-Router quality is measured on a 142-question set; see [Evaluation](evaluation.md#evaluation).
+Router quality is measured on a 149-question set; see [Evaluation](evaluation.md#evaluation).
 
 ### Guardrails
 

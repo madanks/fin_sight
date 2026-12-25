@@ -66,7 +66,7 @@ FinSight assistant itself. Code: `src/tools/mcp_assistant.py`.
 | Tool | What it does | Cost |
 |---|---|---|
 | `ask_finsight(question)` | The whole assistant answers: router, Finance Q&A, Tax Education, Market, guardrails and citations. Returns "Answered by ...", the answer with its disclaimer, the cited sources and any price notes | One model call or two, about $0.001 to $0.002 a question |
-| `search_knowledge_base(query, category?)` | The best-matching passages from the 67 curated articles, each with title, section, level, category, match score and a link to the source article, for the caller to read and cite | One embedding, a fraction of a cent |
+| `search_knowledge_base(query, category?)` | The best-matching passages from the 100 curated articles, each with title, section, level, category, match score and a link to the source article, for the caller to read and cite | One embedding, a fraction of a cent |
 | `get_stock_quote`, `get_price_history` | The two market tools described above | Free (cached, yfinance first) |
 
 `category` is one of `budgeting_saving`, `debt_credit`, `investing_basics`, `markets_economics`,
