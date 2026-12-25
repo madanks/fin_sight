@@ -62,10 +62,14 @@ FinSight uses a **router + specialists** design. Every question enters through
 one **orchestrator**, which asks the router who should answer, runs one or two
 specialists, and returns a single response. Each specialist has its own tools.
 Anything that would save data (add a holding, save a goal) first pauses for the
-user to approve it.
+user to approve it. One MCP server offers the market tools to the Market
+specialist and, to outside MCP clients such as Claude Desktop, the whole
+assistant (`ask_finsight`, which enters at the input guardrails like any
+question) and a knowledge-base search (see [MCP server](#mcp-server)).
 
 ```mermaid
 flowchart TB
+    EXT(["Claude Desktop<br/>other MCP clients"]):::ext
     U(["User · Streamlit tabs"]) --> GI["Guardrails · input<br/>sensitive data · injection<br/>advice · predictions"]:::built
     GI --> O["Orchestrator<br/>one call id per question"]:::built
     O --> R["Router<br/>agents · confidence · clarify"]:::built
@@ -98,7 +102,9 @@ flowchart TB
 
     subgraph DATA["Data and tools"]
         KB[("Knowledge base<br/>Pinecone / NumPy")]:::built
-        MT["Market tools<br/>via MCP server"]:::built --> MD["MarketData<br/>cache first"]:::built
+        MCP["MCP server<br/>get_stock_quote · get_price_history<br/>ask_finsight · search_knowledge_base"]:::built
+        MT["Market tools"]:::built --> MD["MarketData<br/>cache first"]:::built
+        MCP --> MT
         MD --> C[("Cache · SQLite")]:::built
         MD --> YF["yfinance"]:::built
         YF -. backup .-> AV["Alpha Vantage<br/>25 calls/day"]:::built
@@ -106,7 +112,11 @@ flowchart TB
     end
     QA -.-> KB
     TX -.-> KB
-    MK -.-> MT
+    MK -.->|"prices, via MCP client"| MCP
+    MK -. "fallback: in-process" .-> MT
+    EXT -->|"ask_finsight"| GI
+    EXT -->|"search_knowledge_base"| MCP
+    MCP -.-> KB
     PF -.-> OK
     GL -.-> OK
 
@@ -115,6 +125,7 @@ flowchart TB
     LOG[("Logs · session id + call id")]:::built -. traces every step .-> O
 
     classDef built fill:#e8f5e9,stroke:#4caf50,color:#1b3a1d
+    classDef ext fill:#e3f2fd,stroke:#1e88e5,color:#0d2a4a
 ```
 
 Every box is built (see [Project status](#project-status)). The orchestrator
