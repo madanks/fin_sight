@@ -345,6 +345,62 @@ def test_the_agent_log_has_ids_and_counts_but_no_question_or_headline(logs):
     assert "ZEBRA" not in text
 
 
+# ---------- why it matters ----------
+
+
+def test_the_prompt_asks_for_a_topic_explanation_that_does_not_judge_the_stock():
+    from src.agents.news_agent import NEWS_PROMPT
+
+    prompt = " ".join(NEWS_PROMPT.split())
+    assert '"Why it matters:"' in prompt
+    assert "do not call it good or bad" in prompt
+
+
+def test_a_plain_why_it_matters_line_is_kept():
+    answer = (
+        "Apple reported results [1].\n"
+        "Why it matters: An earnings report is a company's regular update on its sales and "
+        "profit, which is why people follow it."
+    )
+    out = agent_for(ScriptedLLM(answer)).answer("news AAPL")
+    assert "Why it matters: An earnings report" in out.answer
+    assert out.sources
+
+
+def test_a_why_line_that_judges_or_forecasts_is_removed_but_the_answer_stays(logs):
+    answer = (
+        "Apple reported results [1].\n"
+        "Why it matters: This is bullish and the stock will rise.\n"
+        "More detail [1]."
+    )
+    out = agent_for(ScriptedLLM(answer)).answer("news AAPL", call_id="call5678")
+    assert "Why it matters" not in out.answer and "bullish" not in out.answer
+    assert "Apple reported results" in out.answer and "More detail" in out.answer
+    text = logs.read_text()
+    assert "why-it-matters line removed agent=news reason=verdict" in text
+    assert "| call5678 |" in text and "bullish" not in text
+
+
+@pytest.mark.parametrize("line", [
+    "Why it matters: Good for investors.",
+    "Why it matters: You should buy before it climbs.",
+    "Why it matters: Analysts are expected to raise targets.",
+])
+def test_verdict_wordings_are_removed(line):
+    out = agent_for(ScriptedLLM(f"Report [1].\n{line}")).answer("news AAPL")
+    assert "Why it matters" not in out.answer
+
+
+@pytest.mark.parametrize("line", [
+    "Why it matters: A stock split changes the number of shares, not the value of the company.",
+    "Why it matters: A recall is when a maker asks buyers to return a faulty product.",
+    "Why it matters: Earnings reports show how much a company sold and kept as profit.",
+])
+def test_plain_explanations_are_kept(line):
+    out = agent_for(ScriptedLLM(f"Report [1].\n{line}")).answer("news AAPL")
+    assert line in out.answer
+
+
 # ---------- wiring ----------
 
 

@@ -18,6 +18,7 @@ Rules this agent enforces in code, not just in the prompt:
 from __future__ import annotations
 
 import json
+import re
 import time
 from dataclasses import dataclass, field, replace
 
@@ -61,8 +62,15 @@ Rules:
   and never predict where a price is going.
 - If the user asks about a company or fund but gives no clear ticker, ask which ticker they
   mean. If they ask for something that is not news, say you only cover news headlines.
-- Keep it short: a sentence or two per headline, at most three headlines, then one line saying
-  the news is not a forecast."""
+- After the headlines, add one line that starts exactly "Why it matters:" and explains, in plain
+  words a beginner understands, what KIND of event or term the headlines are about (for example
+  what an earnings report, a stock split or a product recall is, and why people follow such
+  news). Explain the topic in general. Do not say what it means for this company's price, do not
+  call it good or bad, do not say what will happen, and do not add numbers that are not in the
+  headlines. Do not repeat the headlines; teach one term or idea a beginner may not know
+  (such as delivery numbers, an expense ratio or a drawdown). Use no citation on this line.
+- Keep it short: a sentence or two per headline, at most three headlines, then the "Why it
+  matters:" line, then one line saying the news is not a forecast."""
 
 NO_NEWS_ANSWER = (
     "I couldn't get news for that right now, so I won't guess at what is being reported. "
@@ -168,6 +176,7 @@ class NewsAgent:
             ]
             if not numbers:
                 log.warning("news answer cites no headline agent=%s", NAME)
+            answer = _check_why_line(answer)
         return NewsResponse(
             answer=with_disclaimer(answer, NEWS_DISCLAIMER),
             sources=sources,
@@ -175,6 +184,34 @@ class NewsAgent:
             tool_calls=run.calls,
             grounded=bool(good),
         )
+
+
+WHY_MARKER = "Why it matters:"
+
+# Wording that turns the explanation into a verdict or a forecast about the stock.
+_VERDICT = re.compile(
+    r"\b(bullish|bearish|good news|bad news|good for|bad for|great for|boost|"
+    r"will (rise|fall|drop|go up|go down|increase|decrease|climb|gain|jump|surge)|"
+    r"should (buy|sell|hold)|buy|sell|undervalued|overvalued|upside|downside|"
+    r"likely to|expected to|positive for|negative for)\b",
+    re.IGNORECASE,
+)
+
+
+def _check_why_line(answer: str) -> str:
+    """Keep the "Why it matters:" line only if it explains the topic and does not judge the stock.
+
+    A line that reads as a verdict or forecast is removed (the rest of the answer stays) and
+    the removal is logged without its text.
+    """
+    kept: list[str] = []
+    for line in answer.split("\n"):
+        if WHY_MARKER in line and _VERDICT.search(line.split(WHY_MARKER, 1)[1]):
+            log.warning("why-it-matters line removed agent=%s reason=verdict chars=%d",
+                        NAME, len(line))
+            continue
+        kept.append(line)
+    return "\n".join(kept)
 
 
 def _without_tools(question: str, reply: str) -> str:
