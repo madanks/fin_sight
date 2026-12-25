@@ -22,7 +22,7 @@ A profile changes behavior in two places you can demo:
    best beginner passage, up to half of the 6 results), it is moved to the
    front and marked "(more advanced)", so a beginner who asks about tax-loss
    harvesting still reaches the right article. Intermediate users get all
-   levels ranked by relevance, since only 26 of the 100 articles are
+   levels ranked by relevance, since only 30 of the 105 articles are
    intermediate.
 
 Two levels (beginner, intermediate) are used on purpose: they match the

@@ -153,7 +153,7 @@ Assistant, Portfolio and Financial Goals tabs all show the Approve / Reject card
 | RAG | `src/rag/` | Load articles → chunk by section → embed → vector store → retrieve → check citations |
 | Core | `src/core/` | Settings, the OpenAI client (`LLMClient`, including tool calling), tool registry, disclaimers, guardrails, user profiles, the approval gate, the portfolio and goal stores, goal maths, optional LangSmith tracing (`tracing.py`), the per-question token and cost meter (`usage.py`), saved answers (`answer_cache.py`) |
 | Utils | `src/utils/` | Input validation, logging with session and call ids, log tracing |
-| Data | `src/data/` | 100 curated articles, glossary, sample portfolio |
+| Data | `src/data/` | 105 curated articles, glossary, sample portfolio |
 
 ### Finance Q&A and Tax Education: one class, two specialists
 
@@ -314,16 +314,16 @@ Details:
 
 ## Knowledge base
 
-100 curated Markdown articles from public sources (investor.gov, irs.gov, treasurydirect.gov, finra.org, federalreserve.gov, ncua.gov, etc.).
+105 curated Markdown articles from public sources (investor.gov, irs.gov, treasurydirect.gov, finra.org, federalreserve.gov, ncua.gov, etc.).
 Each article's metadata header holds its title, category, level (beginner or
 intermediate) and the source URL. Articles are split into chunks one `##`
-section at a time, so a chunk never spans two headings (593 chunks in total).
+section at a time, so a chunk never spans two headings (622 chunks in total).
 
 | Category | Articles |
 |---|---:|
 | Budgeting & saving | 10 |
 | Debt & credit | 8 |
-| Investing basics | 22 |
+| Investing basics | 27 |
 | Markets & economics | 11 |
 | Planning & goals | 7 |
 | Retirement | 14 |
@@ -394,7 +394,7 @@ something that is not built yet.
 | # | Area | Status |
 |---:|---|---|
 | 1 | Config, logging, validation, `LLMClient` | ✅ Done |
-| 2 | Knowledge base (100 articles) | ✅ Done |
+| 2 | Knowledge base (105 articles) | ✅ Done |
 | 3 | RAG pipeline (chunker, Pinecone/NumPy, retriever) | ✅ Done |
 | 4 | Section-level chunks and citations | ✅ Done |
 | 5 | Finance Q&A and Tax Education specialists (`QAAgent`) | ✅ Done |

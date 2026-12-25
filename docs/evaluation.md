@@ -137,7 +137,7 @@ regression suite.
 |---|---|
 | Finance and Tax Q&A | Correct answers with sources; advice-seeking declined with an explanation; off-topic got "nothing found" with no model call |
 | Profiles | A beginner and an intermediate profile got different passages and style for the same question |
-| Pinecone, yfinance, Alpha Vantage | Index rebuilt with 593 section chunks (100 articles); live quote and 1M / 5Y history; an unknown symbol gave a friendly error; Alpha Vantage 1Y flagged `limited` (about 100 daily bars) and its one-request-a-second limit observed; typo tickers spend no backup call |
+| Pinecone, yfinance, Alpha Vantage | Index rebuilt with 622 section chunks (105 articles); live quote and 1M / 5Y history; an unknown symbol gave a friendly error; Alpha Vantage 1Y flagged `limited` (about 100 daily bars) and its one-request-a-second limit observed; typo tickers spend no backup call |
 | Tool calling | Two quotes in one round; a failed lookup reported honestly; a plain question used no tool |
 | Market agent | Quote and 5-year history answered from tool numbers with labels; "Should I buy Tesla?" and "Will AAPL go up?" declined; "What is an ETF?" no longer answered from memory |
 | Orchestrator | Single, two-part, clarify and out-of-scope questions end to end under one call id (including parallel workers); 15 of 15 combined answers passed the checks (3 questions x 5 runs). Two real faults found and fixed |
