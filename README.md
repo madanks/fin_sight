@@ -44,7 +44,7 @@ overview, architecture, design decisions, setup and status.
 | Page | What it covers |
 |---|---|
 | [AI Assistant tab](docs/tabs/assistant.md) | The chat: starter questions, labels, sources, data notes, history, errors |
-| [MCP server](docs/mcp.md) | The market tools as an MCP server, the client, the fallback, ids across processes |
+| [MCP server](docs/mcp.md) | The market tools and the assistant (ask and knowledge search) as an MCP server for Claude Desktop, the client, the fallback, ids across processes |
 | [Markets tab](docs/tabs/markets.md) | Quote card and chart, the Market specialist and its tools |
 | [Portfolio tab](docs/tabs/portfolio.md) | Holdings dashboard, the Portfolio specialist and the approval step |
 | [Financial Goals tab](docs/tabs/goals.md) | Goal projections, the Goals specialist, saved goals behind approval |
@@ -52,7 +52,7 @@ overview, architecture, design decisions, setup and status.
 | [Workflow, router and guardrails](docs/workflow.md) | Orchestrator, Router, Guardrails and the safety review |
 | [Logging, tracing and observability](docs/observability.md) | Session and call ids, the trace tool, LangSmith tracing |
 | [Cost optimization](docs/cost.md) | Every approach, measured cost per question, what was rejected |
-| [Testing and evaluation](docs/evaluation.md) | 846 tests, the router eval, by-hand checks, known gaps |
+| [Testing and evaluation](docs/evaluation.md) | 874 tests, the router eval, by-hand checks, known gaps |
 
 ---
 
@@ -381,7 +381,7 @@ something that is not built yet.
 | 21 | Goals specialist (low/base/high projections, saved goals behind approval) | ✅ Done |
 | 22 | Financial Goals tab | ✅ Done |
 | 23 | Cost optimization: usage meter, saved answers, router model setting | ✅ Done |
-| 24 | MCP integration: the market tools served by an MCP server, with a direct fallback | ✅ Done |
+| 24 | MCP integration: the market tools and the assistant served by an MCP server (Claude Desktop connector), with a direct fallback for prices | ✅ Done |
 | 25 | Safety review: disclaimers on every screen, advice-refusal checks across all tabs | ✅ Done |
 | 26 | Observability: LangSmith tracing | ✅ Done |
 

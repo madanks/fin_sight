@@ -98,6 +98,8 @@ class McpSettings:
     start_timeout_seconds: float  # waiting for the server process to start and say hello
     call_timeout_seconds: float  # waiting for one tool call (a price lookup) to come back
     retry_after_seconds: float  # after a failure, use the direct tools this long before retrying
+    assistant_tools: bool = True  # the server also offers ask_finsight and search_knowledge_base
+    ask_per_minute: int = 12  # most ask_finsight questions a minute (each one costs a model call)
 
 
 @dataclass(frozen=True)
@@ -146,7 +148,7 @@ class Settings:
     observability: ObservabilitySettings = ObservabilitySettings(False, "finsight")
     pricing: dict[str, Price] = field(default_factory=dict)  # list prices, dollars per 1M tokens
     answer_cache: AnswerCacheSettings = AnswerCacheSettings(False, 24, 500)
-    mcp: McpSettings = McpSettings(False, 15.0, 30.0, 60.0)
+    mcp: McpSettings = McpSettings(False, 15.0, 30.0, 60.0, True, 12)
 
 
 def _section(raw: dict[str, Any], key: str) -> dict[str, Any]:
@@ -241,6 +243,8 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
                 start_timeout_seconds=float(mcp.get("start_timeout_seconds", 15)),
                 call_timeout_seconds=float(mcp.get("call_timeout_seconds", 30)),
                 retry_after_seconds=float(mcp.get("retry_after_seconds", 60)),
+                assistant_tools=bool(mcp.get("assistant_tools", True)),
+                ask_per_minute=int(mcp.get("ask_per_minute", 12)),
             ),
         )
     except KeyError as exc:
@@ -254,6 +258,8 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
     m = settings.mcp
     if min(m.start_timeout_seconds, m.call_timeout_seconds, m.retry_after_seconds) <= 0:
         raise ConfigError("mcp: the timeouts and retry_after_seconds must be above zero.")
+    if m.ask_per_minute < 1:
+        raise ConfigError("mcp: ask_per_minute must be at least 1.")
     if settings.rag.chunk_overlap >= settings.rag.chunk_size:
         raise ConfigError("rag.chunk_overlap must be smaller than rag.chunk_size.")
     return settings

@@ -59,6 +59,12 @@ mcp:
   start_timeout_seconds: 15
   call_timeout_seconds: 30
   retry_after_seconds: 60 # after a failure, use the direct tools this long before trying again
+  # The same server also offers two tools for MCP clients such as Claude Desktop: ask_finsight
+  # (the whole assistant answers, with sources) and search_knowledge_base (article passages).
+  # They cannot save or approve anything. Each ask_finsight question costs a model call, so it
+  # is limited to ask_per_minute questions a minute.
+  assistant_tools: true
+  ask_per_minute: 12
 
 observability:
   # Trace each question in LangSmith (router, specialists, retrieval, tools, model calls).

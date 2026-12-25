@@ -25,11 +25,11 @@ Two different checks, because they answer different questions:
 |---|---|---|
 | Question | Does the code do what it should? | Is the model's behaviour good enough? |
 | Model | Fake OpenAI, vector store and providers | The real model |
-| Cost / keys | Free, no keys, about 40 seconds for all 846 | A few cents and about two minutes for the 130 router questions; needs `OPENAI_API_KEY` |
+| Cost / keys | Free, no keys, about 40 seconds for all 874 | A few cents and about two minutes for the 130 router questions; needs `OPENAI_API_KEY` |
 | Result | Pass / fail | A score, with the misses listed |
 | Command | `pytest -q` | `python scripts/eval_router.py` |
 
-### Automated tests (846 passed in about 40 s on the latest run)
+### Automated tests (874 passed in about 40 s on the latest run)
 
 | Area | What is checked |
 |---|---|
@@ -58,6 +58,7 @@ Two different checks, because they answer different questions:
 | Tracing | Off without a key or when disabled; a failing SDK never breaks an answer and warns once; errors recorded by type only; spans nest; only counts and names recorded (never questions, history, names, goals, answers, tool arguments or messages); the scrub filter; the real SDK against a throwaway local server whose received bytes contain the tree and call id but no secrets |
 | Cost and saved answers | Tokens and cost add up per question across threads and never leak between questions; an unpriced model gives tokens only; failed calls are not counted; a repeat is served with no router or specialist call; level, risk and goals (not the name) split the cache; follow-ups, prices, portfolios, goals, declined, failed and ungrounded answers are never saved; the input guardrail still runs first; edits to articles, prompts or categories stop old answers matching; expiry, cap, thread safety and a broken file; the file holds no question or name |
 | MCP server and client | The server offers exactly the two market tools with the same descriptions and schemas; a call returns the same figures as the direct tool; the cache is shared; a tool failure arrives as a plain message and is not a fallback case; a crash shows no internals; the server logs under the client's ids and ignores anything that is not an id; no price or provider text in its logs; threads can call at once; a server that will not start, never says hello, dies mid-run or hangs falls back, waits out a quiet period and recovers; closing stops the thread; the Market agent uses the client it is given; the real app path is the only one that starts a server; settings and timeouts |
+| MCP assistant tools | Four tools offered with the assistant attached and two without; both new ones marked read-only; the category list matches the knowledge base files; the answer carries its label, sources and price notes; no profile and no history are used; approval proposals are never returned; a declined question is a normal reply; a failure or crash shows no internals; the assistant is built on first use and a failed start is retried; the real factory passes the market in so no second server starts; the per-minute limit slides and does not count searches; search output, no-match line, bad requests, card numbers, keys and instruction overrides never reaching the embedding; logs hold ids but no question, answer or passage |
 | Start-up checks | A missing `yfinance` is a visible warning that names the consequence; a missing OpenAI key or no articles is an error; other warnings stay out of the page; no key, path or user value in a check or a log line; log levels; the script's exit code; the real app shows the banner and the Support info line |
 | Test isolation | A shared `conftest.py` blanks the LangSmith key and tracing switches for every test, so the suite never sends a trace to a real account (a real key in `.env` had made it do so) |
 | Log tracing | The app's log and the MCP server's log are merged by time under one call or session id; a missing log is skipped |

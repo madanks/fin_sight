@@ -35,12 +35,14 @@ from typing import Any, Literal
 import anyio
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.fastmcp.exceptions import ToolError as McpToolError
+from mcp.types import ToolAnnotations
 from pydantic import ValidationError as PydanticValidationError
 
 from src.core.config import get_settings
 from src.core.tooling import Tool, ToolError, to_text
 from src.tools.market_data import MarketData, build_market_data
 from src.tools.market_tools import build_market_tools
+from src.tools.mcp_assistant import CATEGORIES, AssistantTools
 from src.utils.logging import call_context, get_logger, session_context, setup_logging
 
 log = get_logger("src.tools.mcp_server")  # not __name__: run with -m it would say __main__
@@ -90,13 +92,32 @@ def _market_work(tool: Tool, arguments: dict[str, Any]) -> Callable[[], str]:
     return work
 
 
-def build_server(market: MarketData) -> FastMCP:
-    """The MCP server, bound to one ``MarketData`` (tests pass one backed by fakes).    """
+ASK_DESCRIPTION = (
+    "Ask FinSight, an educational finance assistant, a question in plain language: how an ETF "
+    "or a tax rule works, what a stock or ETF costs right now, how savings grow. It answers "
+    "from a curated knowledge base with cited sources and live prices. It teaches; it never "
+    "gives personal investment advice, tells you what to buy or sell, or predicts prices, and it "
+    "says so when asked. It has no access to anyone's portfolio or goals and saves nothing."
+)
+SEARCH_DESCRIPTION = (
+    "Search FinSight's curated finance-education articles and return the best-matching passages "
+    "with title, section, level and a link to the source article, for you to read and cite. "
+    "Optionally limit the search to one category."
+)
+
+
+def build_server(market: MarketData, assistant: AssistantTools | None = None) -> FastMCP:
+    """The MCP server, bound to one ``MarketData`` (tests pass one backed by fakes).
+
+    With ``assistant`` it also offers ``ask_finsight`` and ``search_knowledge_base``.
+    """
     tools = {t.name: t for t in build_market_tools(market)}
     server = FastMCP(
         SERVER_NAME,
         instructions=(
-            "Latest prices and price history for stocks and ETFs. Educational use only."
+            "FinSight: finance education. Latest prices and price history for stocks and ETFs, "
+            "and (when offered) an assistant and a knowledge-base search. Educational use only, "
+            "not financial advice."
         ),
     )
 
@@ -118,6 +139,21 @@ def build_server(market: MarketData) -> FastMCP:
         work = _market_work(tools["get_price_history"], {"symbol": symbol, "period": period})
         return await call("get_price_history", work, ctx)
 
+    if assistant is not None:
+        read_only = ToolAnnotations(readOnlyHint=True, openWorldHint=True)
+
+        @server.tool(name="ask_finsight", description=ASK_DESCRIPTION, annotations=read_only)
+        async def ask_finsight(question: str, ctx: Context) -> str:
+            return await call("ask_finsight", lambda: assistant.ask(question), ctx)
+
+        @server.tool(name="search_knowledge_base", description=SEARCH_DESCRIPTION,
+                     annotations=read_only)
+        async def search_knowledge_base(
+            query: str, ctx: Context, category: Literal[CATEGORIES] | None = None  # type: ignore[valid-type]
+        ) -> str:
+            return await call("search_knowledge_base",
+                              lambda: assistant.search(query, category), ctx)
+
     return server
 
 
@@ -128,7 +164,9 @@ def main() -> None:
     with session_context("mcp-server"), call_context(new=True):
         log.info("mcp server starting name=%s", SERVER_NAME)
         market = build_market_data(settings)
-        server = build_server(market)
+        assistant = AssistantTools(settings, market) if settings.mcp.assistant_tools else None
+        log.info("mcp server tools market=2 assistant=%s", 2 if assistant else 0)
+        server = build_server(market, assistant)
     server.run(transport="stdio")
 
 
