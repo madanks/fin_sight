@@ -50,7 +50,7 @@ overview, architecture, design decisions, setup and status.
 | [Workflow, router and guardrails](docs/workflow.md) | Orchestrator, Router, Guardrails and the safety review |
 | [Logging, tracing and observability](docs/observability.md) | Session and call ids, the trace tool, LangSmith tracing |
 | [Cost optimization](docs/cost.md) | Every approach, measured cost per question, what was rejected |
-| [Testing and evaluation](docs/evaluation.md) | 798 tests, the router eval, by-hand checks, known gaps |
+| [Testing and evaluation](docs/evaluation.md) | 813 tests, the router eval, by-hand checks, known gaps |
 
 ---
 
@@ -328,8 +328,24 @@ streamlit run src/web_app/app.py
 
 Run it with the Python that has the requirements installed (the `.venv` above). If
 `yfinance` is missing there, every price falls back to Alpha Vantage, which gives
-only about 100 daily bars: the Markets tab then says "Change since <date>" instead
-of "Change over 1Y", and the log shows `yfinance failed: ModuleNotFoundError`.
+only about 100 daily bars and spends its 25 free calls a day: the Markets tab then
+says "Change since <date>" instead of "Change over 1Y", and the log shows
+`yfinance failed: ModuleNotFoundError`.
+
+**Check before you start (or present).** This reads the environment only, with no network
+and no model call, and prints names and yes/no, never a key:
+
+```bash
+.venv/bin/python scripts/preflight.py
+```
+
+It checks the Python (the project's `.venv`), `yfinance`, the three API keys and the
+knowledge base. A missing OpenAI key or empty knowledge base is an error (exit code 1); a
+missing `yfinance` is a warning with its consequence. The app runs the same checks once per
+browser session: a missing `yfinance` or a blocking error shows as a banner at the top of
+the page, every check is logged under the session id (`preflight check=... status=...`),
+and Support info shows a one-line summary. Open the Markets tab once before presenting so
+the first price is already cached.
 
 ---
 

@@ -16,6 +16,7 @@ log = get_logger("finsight.support")
 APP_VERSION = "0.1.0"
 LAST_CALL_KEY = "last_answer_call_id"
 LAST_USAGE_KEY = "last_answer_usage"
+STARTUP_KEY = "startup_checks"
 NO_ANSWER_YET = "none yet (no question asked)"
 
 
@@ -55,6 +56,7 @@ def debug_info(version: str = APP_VERSION) -> str:
     """Plain-text block with everything support needs, for 'Copy debug info'."""
     last = st.session_state.get(LAST_CALL_KEY) or NO_ANSWER_YET
     used = st.session_state.get(LAST_USAGE_KEY) or "none yet"
+    startup = st.session_state.get(STARTUP_KEY) or "not run"
     return "\n".join(
         [
             f"FinSight v{version}",
@@ -62,6 +64,7 @@ def debug_info(version: str = APP_VERSION) -> str:
             f"page run call: {current_call_id()}",
             f"last answer call: {last}",
             f"last answer usage: {used}",
+            f"start-up checks: {startup}",
         ]
     )
 

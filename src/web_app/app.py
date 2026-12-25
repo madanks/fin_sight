@@ -16,6 +16,7 @@ if str(PROJECT_ROOT) not in sys.path:
 import streamlit as st  # noqa: E402
 
 from src.core.config import get_settings  # noqa: E402
+from src.core.preflight import log_checks, run_checks, summary, visible_problems  # noqa: E402
 from src.utils.logging import (  # noqa: E402
     call_context,
     get_logger,
@@ -31,7 +32,7 @@ from src.web_app.components.profile_picker import (  # noqa: E402
     onboarding_skipped,
 )
 from src.web_app.components.sidebar import render_sidebar  # noqa: E402
-from src.web_app.components.support import guarded  # noqa: E402
+from src.web_app.components.support import STARTUP_KEY, guarded  # noqa: E402
 from src.web_app.pages import PAGES  # noqa: E402
 
 _settings = get_settings()
@@ -56,12 +57,28 @@ def main() -> None:
     with session_context(st.session_state["session_id"]), call_context():
         if new_session:
             log.info("session started")
+            _run_startup_checks()
         _render()
+
+
+def _run_startup_checks() -> None:
+    """Once per browser session: check the setup, log it under the session id, remember it."""
+    try:
+        checks = run_checks(_settings)
+        log_checks(checks)
+        st.session_state[STARTUP_KEY] = summary(checks)
+        shown = visible_problems(checks)
+        st.session_state["startup_problems"] = [(c.name, c.detail) for c in shown]
+    except Exception:
+        log.exception("start-up checks could not run")
+        st.session_state[STARTUP_KEY] = "could not run"
 
 
 def _render() -> None:
     load_styles()
     selected_title = render_sidebar(PAGES)
+    for name, detail in st.session_state.get("startup_problems", []):
+        st.warning(f"Setup problem ({name}): {detail}", icon=":material/warning:")
     page = next(p for p in PAGES if p.TITLE == selected_title)
 
     # A new user (no profile chosen) answers the onboarding questions first.

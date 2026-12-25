@@ -9,6 +9,11 @@ Logs go to the terminal and to a rotating file, `.data/logs/finsight.log`
 `app.log_level` in `config.yaml`; use `DEBUG` to see cache hits, retrieval
 scores and every provider call.
 
+At the start of each browser session the app also logs its start-up checks, one line each
+(`preflight check=yfinance status=ok ...`) under that session id, so
+`python scripts/trace_logs.py <session id>` shows whether the setup was healthy. The lines hold
+check names and fixed sentences only, never keys or paths.
+
 Every line carries two ids:
 
 - **Session id**: one per browser session, the same for every click and chat
