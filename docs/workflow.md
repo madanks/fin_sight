@@ -17,6 +17,27 @@ is the one entry point the chat calls. It never raises and returns one
 real Finance Q&A, Tax Education, Market, News, Portfolio and Goals specialists (the two
 Q&A ones share one retriever).
 
+- **A LangGraph graph.** The pipeline is a `StateGraph` (`src/workflow/graph.py`); the
+  orchestrator owns each step (its `step_*` methods) and the graph wires them:
+
+  ```
+  guard -> saved -> route -> specialist (one per chosen agent, via Send, in parallel)
+                                -> assemble -> finish
+  ```
+
+  `guard` is the input rules, `saved` the saved-answer cache, `route` the router,
+  `assemble` passes one answer through or combines two, and `finish` applies the output
+  rules and warnings. A node that already has the final response (a declined question, a
+  clarifying question, a saved answer) sends the flow straight to `finish`, so the later steps
+  never run. Parallel results can arrive in any order; `assemble` puts them back in the
+  router's order.
+- **Saved chat state (off by default).** `workflow.checkpointer` in `config.yaml` is `none`,
+  `memory` or `sqlite` (`.data/checkpoints.db`, not committed). With one on, each chat's last
+  graph state is saved under its session id, outside the Streamlit session; a question with
+  no session (a one-off MCP question) gets a thread of its own, and the MCP assistant saves
+  none. A saved state holds the question and the answer text, which logs and traces never do,
+  so it stays off unless you want it. Each question starts its own answer list, so an old
+  chat's answers are never added to a new one.
 - **One call id per question.** The router, every specialist, their tools and
   the combining step log under it, including the worker threads, so
   `trace_logs.py <id>` shows the whole question.

@@ -6,7 +6,8 @@ timing). It answers "why did this question go wrong?" without reading logs.
 
 **Off unless asked for.** Tracing runs only when ``observability.enabled`` is true
 in ``config.yaml`` *and* ``LANGSMITH_API_KEY`` is set. Otherwise every function here
-does nothing and costs almost nothing, and the app never needs the library.
+does nothing and costs almost nothing. (LangGraph is told not to trace on its own; see
+``Orchestrator._answer``.)
 
 **Metadata only.** LangSmith is an outside service, so nothing a person typed or
 the model wrote is sent: no questions, answers, passages, tool arguments or results,

@@ -54,15 +54,16 @@ overview, architecture, design decisions, setup and status.
 | [Workflow, router and guardrails](docs/workflow.md) | Orchestrator, Router, Guardrails and the safety review |
 | [Logging, tracing and observability](docs/observability.md) | Session and call ids, the trace tool, LangSmith tracing |
 | [Cost optimization](docs/cost.md) | Every approach, measured cost per question, what was rejected |
-| [Testing and evaluation](docs/evaluation.md) | 986 tests, the router eval, by-hand checks, known gaps |
+| [Testing and evaluation](docs/evaluation.md) | 998 tests, the router eval, by-hand checks, known gaps |
 
 ---
 
 ## Architecture
 
 FinSight uses a **router + specialists** design. Every question enters through
-one **orchestrator**, which asks the router who should answer, runs one or two
-specialists, and returns a single response. Each specialist has its own tools.
+one **orchestrator**, which runs the question through a **LangGraph** graph: the
+router picks who should answer, one or two specialists run as parallel graph
+branches, and a single response comes back. Each specialist has its own tools.
 Anything that would save data (add a holding, save a goal) first pauses for the
 user to approve it. One MCP server offers the market tools to the Market
 specialist and, to outside MCP clients such as Claude Desktop, the whole
@@ -73,7 +74,7 @@ question) and a knowledge-base search (see [MCP server](#mcp-server)).
 flowchart TB
     EXT(["Claude Desktop<br/>other MCP clients"]):::ext
     U(["User · Streamlit tabs"]) --> GI["Guardrails · input<br/>sensitive data · injection<br/>advice · predictions"]:::built
-    GI --> O["Orchestrator<br/>one call id per question"]:::built
+    GI --> O["Orchestrator · LangGraph graph<br/>one call id per question"]:::built
     O --> R["Router<br/>agents · confidence · clarify"]:::built
 
     subgraph SPEC["Specialists · one, or two in parallel"]
@@ -147,7 +148,7 @@ Assistant, Portfolio and Financial Goals tabs all show the Approve / Reject card
 | Layer | Folder | Responsibility |
 |---|---|---|
 | UI | `src/web_app/` | Streamlit app: Assistant, Portfolio, Markets and Goals tabs, sidebar, support references |
-| Workflow | `src/workflow/` | Orchestrator (`orchestrator.py`), router (`router.py`), router evaluation (`router_eval.py`) |
+| Workflow | `src/workflow/` | Orchestrator (`orchestrator.py`) and its LangGraph graph (`graph.py`), router (`router.py`), router and Q&A evaluation (`router_eval.py`, `qa_eval.py`) |
 | Agents | `src/agents/` | Specialists that answer using only their tools and retrieved passages (`qa_agent.py`, `market_agent.py`, `news_agent.py`, `portfolio_agent.py`, `goals_agent.py`) |
 | Tools | `src/tools/` | Plain Python functions: market data (quotes, history, cache, call budget), news headlines, portfolio tools, analysis and service, goal tools and service, the approval desk |
 | RAG | `src/rag/` | Load articles → chunk by section → embed → vector store → retrieve → check citations |
@@ -420,6 +421,7 @@ something that is not built yet.
 | 25 | Safety review: disclaimers on every screen, advice-refusal checks across all tabs | ✅ Done |
 | 26 | Observability: LangSmith tracing | ✅ Done |
 | 27 | News specialist (`NewsAgent`): recent headlines for a stock or ETF, dated, cited, with a plain-words "Why it matters" line, never cached | ✅ Done |
+| 29 | LangGraph pipeline: guard, saved answer, route, `Send` fan-out, assemble, finish; optional saved chat state | ✅ Done |
 | 28 | Q&A answer eval: 20 labelled questions scored on retrieval, citation, terms and faithfulness (20/20) | ✅ Done |
 
 ---

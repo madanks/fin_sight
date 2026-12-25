@@ -121,5 +121,13 @@ logged and the question is answered normally.
 Support info can be searched in LangSmith, and the log line `trace started run=<id>` shows the
 run id for `python scripts/trace_logs.py <call id>`.
 
+**LangGraph and tracing.** The graph's own spans (`guard`, `route`, `specialist`, `assemble`,
+`finish`) join the same trace and go through the same filter, so they carry names, counts and
+timings only. Two tests (`tests/test_graph.py`) send a question, an answer and a chat history
+with marker text to a local stand-in for LangSmith and check that none of it arrives. If the
+app's tracing is off but `LANGSMITH_TRACING` is set in the shell, the graph is run with tracing
+disabled, because LangGraph would otherwise send its full state with the SDK's default client; a
+test sets that variable and checks that nothing is sent.
+
 To add a step, use `@traced("name", inputs=..., outputs=...)` or `with span("name") as sp:
 sp.set(count=n)`, passing counts and names only.

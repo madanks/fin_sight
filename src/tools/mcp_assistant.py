@@ -94,7 +94,8 @@ class AssistantTools:
         from src.workflow.orchestrator import build_orchestrator
 
         # The market is passed in, so this orchestrator does not start another MCP server.
-        return build_orchestrator(self._settings, market=self._market)
+        # One-off questions from other programs: no chat state is saved for them.
+        return build_orchestrator(self._settings, market=self._market, save_chat_state=False)
 
     def _build_retriever(self) -> Any:
         from src.rag.retriever import Retriever

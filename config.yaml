@@ -52,6 +52,15 @@ router:
 news:
   max_items: 5 # headlines the News specialist reads for one ticker (1 to 10); never cached
 
+workflow:
+  # Each question runs through a LangGraph graph. A checkpointer saves each chat's graph state
+  # under its session id, outside the Streamlit session. The saved state holds the question and
+  # the answer text (the logs and traces never do), so it is off by default.
+  #   none   - nothing is saved
+  #   memory - saved while the app runs
+  #   sqlite - saved to .data/checkpoints.db (not committed)
+  checkpointer: none
+
 mcp:
   # The Market specialist reads prices and price history through a small MCP server (a
   # separate process, src/tools/mcp_server.py) instead of calling the data code directly.

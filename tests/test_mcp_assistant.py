@@ -207,7 +207,7 @@ def test_the_real_factory_passes_the_market_in_so_no_second_mcp_server_starts(mo
                         lambda s, **kw: seen.update(kw) or FakeOrchestrator())
     market = object()
     ma.AssistantTools(settings(), market).ask("hi")
-    assert seen == {"market": market}
+    assert seen == {"market": market, "save_chat_state": False}  # one-off questions: no chat state
 
 
 def test_questions_are_limited_per_minute_and_the_limit_slides():

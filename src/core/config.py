@@ -108,6 +108,11 @@ class NewsSettings:
 
 
 @dataclass(frozen=True)
+class WorkflowSettings:
+    checkpointer: str  # none | memory | sqlite: where each chat's graph state is saved
+
+
+@dataclass(frozen=True)
 class ObservabilitySettings:
     enabled: bool  # trace questions in LangSmith (also needs LANGSMITH_API_KEY)
     project: str  # the LangSmith project the traces appear in
@@ -155,6 +160,7 @@ class Settings:
     answer_cache: AnswerCacheSettings = AnswerCacheSettings(False, 24, 500)
     mcp: McpSettings = McpSettings(False, 15.0, 30.0, 60.0, True, 12)
     news: NewsSettings = NewsSettings(5)
+    workflow: WorkflowSettings = WorkflowSettings("none")
 
 
 def _section(raw: dict[str, Any], key: str) -> dict[str, Any]:
@@ -177,6 +183,7 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
         obs = raw.get("observability") or {}
         mcp = raw.get("mcp") or {}
         news = raw.get("news") or {}
+        workflow = raw.get("workflow") or {}
         cache = ((raw.get("cache") or {}).get("answers")) or {}
         pricing = {
             str(model): Price(float(p["input"]), float(p.get("output", 0)))
@@ -246,6 +253,7 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
                 max_entries=int(cache.get("max_entries", 500)),
             ),
             news=NewsSettings(max_items=int(news.get("max_items", 5))),
+            workflow=WorkflowSettings(checkpointer=str(workflow.get("checkpointer", "none"))),
             mcp=McpSettings(
                 enabled=bool(mcp.get("enabled", False)),
                 start_timeout_seconds=float(mcp.get("start_timeout_seconds", 15)),
@@ -268,6 +276,8 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
         raise ConfigError("mcp: the timeouts and retry_after_seconds must be above zero.")
     if m.ask_per_minute < 1:
         raise ConfigError("mcp: ask_per_minute must be at least 1.")
+    if settings.workflow.checkpointer not in ("none", "memory", "sqlite"):
+        raise ConfigError("workflow: checkpointer must be none, memory or sqlite.")
     if not 1 <= settings.news.max_items <= 10:
         raise ConfigError("news: max_items must be between 1 and 10.")
     if settings.rag.chunk_overlap >= settings.rag.chunk_size:

@@ -2,29 +2,33 @@
 
     question -> router -> one specialist, or two in parallel -> (combine) -> Response
 
+The pipeline is a LangGraph graph (``src/workflow/graph.py``): this class owns the steps (the
+``step_*`` methods), and the graph wires them, starts the specialists in parallel with ``Send``
+and, if a checkpointer is given, saves each chat's state under its thread id.
+
 - Every question gets ONE call id. The router, each specialist, their tools and the combining
   step all log under it, so ``scripts/trace_logs.py <id>`` shows the whole question.
 - Clarifying questions and out-of-scope replies come straight from the router; no specialist
   runs and no extra model call is made.
 - One specialist: its answer passes through untouched (no extra model call).
-- Two specialists run in parallel (each in a copy of the current logging context, so the ids
-  carry over to the worker threads). Their answers are combined in ONE model call, then
-  checked in code. If the combined text invents a figure or a citation, or the call fails,
-  the answers are joined deterministically instead.
+- Two specialists run in parallel as graph branches (each in a copy of the current logging
+  context, so the ids carry over to the worker threads). Their answers are combined in ONE
+  model call, then checked in code. If the combined text invents a figure or a citation, or
+  the call fails, the answers are joined deterministically instead.
 - If one of two specialists fails, the other's answer is returned with a note.
 - Passage numbers are renumbered so two cited answers never share a [1].
 """
 
 from __future__ import annotations
 
-import contextvars
 import hashlib
 import re
 import time
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from typing import Any
+
+from langsmith import tracing_context
 
 from src.agents.goals_agent import GoalsAgent
 from src.agents.market_agent import MarketAgent
@@ -48,7 +52,7 @@ from src.core.goals import GoalStore
 from src.core.llm import LLMClient
 from src.core.portfolio import PortfolioStore
 from src.core.profile import Profile, profile_prompt_section
-from src.core.tracing import traced
+from src.core.tracing import get_tracer, traced
 from src.core.usage import Usage, usage_context
 from src.rag.citations import check_citations, renumber_citations
 from src.rag.retriever import Retriever, Source
@@ -56,7 +60,8 @@ from src.tools.goal_service import GoalService
 from src.tools.market_data import build_market_data
 from src.tools.mcp_client import McpMarketClient
 from src.tools.portfolio_service import PortfolioService
-from src.utils.logging import call_context, get_logger
+from src.utils.logging import NO_ID, call_context, current_session_id, get_logger
+from src.workflow.graph import build_checkpointer, build_graph
 from src.workflow.router import Route, Router
 
 log = get_logger(__name__)
@@ -197,6 +202,7 @@ class Orchestrator:
         llm: LLMClient | None = None,
         router: Router | None = None,
         answer_cache: AnswerCache | None = None,
+        checkpointer: Any = None,
     ):
         if not specialists:
             raise ValueError("The orchestrator needs at least one specialist.")
@@ -205,6 +211,8 @@ class Orchestrator:
         self._specialists = specialists
         self._router = router or Router(self._settings, self._llm, enabled=tuple(specialists))
         self._cache = answer_cache
+        self._graph = build_graph(self, checkpointer)
+        self._checkpointed = checkpointer is not None
         self._cache_version = ""
         if answer_cache is not None:  # anything that can change an answer changes the key
             self._cache_version = "|".join([
@@ -232,7 +240,6 @@ class Orchestrator:
             except Exception:
                 log.exception("orchestrator failed")
                 response = Response(ERROR_ANSWER, kind="error", error=ERROR_ANSWER)
-            response = self._finish(response)
             self._remember(question, history, profile, response)
             response = replace(response, call_id=call_id, usage=meter.snapshot())
             u = response.usage
@@ -253,7 +260,7 @@ class Orchestrator:
     # ---- steps ----
 
     @staticmethod
-    def _finish(response: Response) -> Response:
+    def step_finish(response: Response) -> Response:
         """Last checks on what is about to be shown: output rules, and per-part warnings."""
         if response.kind != "answer":
             return response
@@ -288,24 +295,50 @@ class Orchestrator:
         },
     )
     def _answer(self, question, history, profile, call_id) -> Response:
+        """Run the question through the graph and return the finished response."""
+        session = current_session_id()
+        thread = call_id if session == NO_ID else session  # no session: a thread of its own
+        config = {"configurable": {"thread_id": thread}} if self._checkpointed else None
+        initial = {"question": question, "history": history, "profile": profile,
+                   "call_id": call_id}
+        if get_tracer().active:
+            # LangGraph's spans join our own trace, which sends metadata only.
+            state = self._graph.invoke(initial, config)
+        else:
+            # Tracing is off here, so LangGraph must not trace on its own either, even if the
+            # environment asks for it: its default would send the full state.
+            with tracing_context(enabled=False):
+                state = self._graph.invoke(initial, config)
+        return state["response"]
+
+    # ---- the graph's steps ----
+
+    def step_guard(self, question) -> Response | None:
         blocked = guardrails.check_input(question)
-        if blocked is not None:
-            log.warning("input declined rule=%s", blocked.rule)
-            return Response(blocked.message, kind="declined", rule=blocked.rule)
-        saved = self._saved_answer(question, history, profile)
-        if saved is not None:
-            return saved
+        if blocked is None:
+            return None
+        log.warning("input declined rule=%s", blocked.rule)
+        return Response(blocked.message, kind="declined", rule=blocked.rule)
+
+    def step_saved(self, question, history, profile) -> Response | None:
+        return self._saved_answer(question, history, profile)
+
+    def step_route(self, question, history) -> tuple[Response | None, Route | None, tuple]:
+        """(a finished response if no specialist is needed, the route, the specialist names)."""
         route = self._router.route(question, history)
         if route.kind != "agents":
-            return Response(
-                route.message or "", kind=route.kind, confidence=route.confidence
-            )
+            return Response(route.message or "", kind=route.kind, confidence=route.confidence), \
+                route, ()
         names = tuple(a for a in route.agents if a in self._specialists)
         if not names:  # the router only offers existing specialists, so this is a safety net
             log.warning("route named no available specialist agents=%s", route.agents)
-            return Response(ERROR_ANSWER, kind="error", error=ERROR_ANSWER)
+            return Response(ERROR_ANSWER, kind="error", error=ERROR_ANSWER), route, ()
+        return None, route, names
 
-        parts = self._run(names, str(question), history, profile, call_id)
+    def step_specialist(self, name, question, history, profile, call_id) -> AgentAnswer:
+        return self._run_one(name, str(question), history, profile, call_id)
+
+    def step_assemble(self, question, profile, route, names, parts) -> Response:
         usable = [p for p in parts if not p.error]
         if not usable:
             return Response(
@@ -350,21 +383,6 @@ class Orchestrator:
             "labels": list(response.labels), "confidence": response.confidence,
             "sources": [[s.title, s.url, s.section, s.number] for s in response.sources],
         })
-
-    def _run(self, names, question, history, profile, call_id) -> list[AgentAnswer]:
-        if len(names) == 1:
-            return [self._run_one(names[0], question, history, profile, call_id)]
-        log.info("fan out agents=%s", ",".join(names))
-        # Each worker thread needs its own copy of the logging context (session, call id).
-        with ThreadPoolExecutor(max_workers=len(names)) as pool:
-            futures = [
-                pool.submit(
-                    contextvars.copy_context().run,
-                    self._run_one, name, question, history, profile, call_id,
-                )
-                for name in names
-            ]
-            return [f.result() for f in futures]
 
     @traced(
         "specialist", "chain",
@@ -561,6 +579,7 @@ def build_orchestrator(
     portfolio: PortfolioService | None = None,
     goals: GoalService | None = None,
     news: Any = None,
+    save_chat_state: bool = True,
 ) -> Orchestrator:
     """The real thing: both Q&A specialists sharing one retriever, Market and Portfolio.
 
@@ -595,4 +614,7 @@ def build_orchestrator(
         "goals": goals_specialist(GoalsAgent(goals, settings, llm=llm)),
     }
     cache = AnswerCache.from_settings(settings)
-    return Orchestrator(specialists, settings, llm, answer_cache=cache)
+    checkpointer = build_checkpointer(settings) if save_chat_state else None
+    return Orchestrator(
+        specialists, settings, llm, answer_cache=cache, checkpointer=checkpointer
+    )

@@ -11,3 +11,5 @@ python-dotenv>=1.0.1
 yfinance>=0.2.54
 langsmith>=0.4.0
 mcp>=1.9,<2  # the MCP server and client; 2.x renamed the server class
+langgraph>=1.0  # the question pipeline is a graph (src/workflow/graph.py)
+langgraph-checkpoint-sqlite>=3.0  # only used when workflow.checkpointer is sqlite
