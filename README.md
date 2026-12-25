@@ -19,6 +19,7 @@ answer cites its sources and is labelled as education, not advice.
 - [Markets tab](docs/tabs/markets.md#markets-tab)
 - [Financial Goals tab](docs/tabs/goals.md#financial-goals-tab)
 - [User profiles (no login)](docs/profiles.md#user-profiles-no-login)
+- [MCP server](docs/mcp.md#mcp-server)
 - [Design decisions](#design-decisions)
 - [Tool calling](#tool-calling)
 - [Workflow and specialists](docs/workflow.md#workflow-and-specialists)
@@ -43,6 +44,7 @@ overview, architecture, design decisions, setup and status.
 | Page | What it covers |
 |---|---|
 | [AI Assistant tab](docs/tabs/assistant.md) | The chat: starter questions, labels, sources, data notes, history, errors |
+| [MCP server](docs/mcp.md) | The market tools as an MCP server, the client, the fallback, ids across processes |
 | [Markets tab](docs/tabs/markets.md) | Quote card and chart, the Market specialist and its tools |
 | [Portfolio tab](docs/tabs/portfolio.md) | Holdings dashboard, the Portfolio specialist and the approval step |
 | [Financial Goals tab](docs/tabs/goals.md) | Goal projections, the Goals specialist, saved goals behind approval |
@@ -50,7 +52,7 @@ overview, architecture, design decisions, setup and status.
 | [Workflow, router and guardrails](docs/workflow.md) | Orchestrator, Router, Guardrails and the safety review |
 | [Logging, tracing and observability](docs/observability.md) | Session and call ids, the trace tool, LangSmith tracing |
 | [Cost optimization](docs/cost.md) | Every approach, measured cost per question, what was rejected |
-| [Testing and evaluation](docs/evaluation.md) | 813 tests, the router eval, by-hand checks, known gaps |
+| [Testing and evaluation](docs/evaluation.md) | 846 tests, the router eval, by-hand checks, known gaps |
 
 ---
 
@@ -379,7 +381,7 @@ something that is not built yet.
 | 21 | Goals specialist (low/base/high projections, saved goals behind approval) | ✅ Done |
 | 22 | Financial Goals tab | ✅ Done |
 | 23 | Cost optimization: usage meter, saved answers, router model setting | ✅ Done |
-| 24 | MCP integration | ⬜ Not started |
+| 24 | MCP integration: the market tools served by an MCP server, with a direct fallback | ✅ Done |
 | 25 | Safety review: disclaimers on every screen, advice-refusal checks across all tabs | ✅ Done |
 | 26 | Observability: LangSmith tracing | ✅ Done |
 

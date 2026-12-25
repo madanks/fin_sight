@@ -36,6 +36,7 @@ from src.core.profile import Profile, profile_prompt_section
 from src.core.tooling import ToolRegistry, ToolResult
 from src.tools.market_data import MarketData, build_market_data
 from src.tools.market_tools import build_market_tools
+from src.tools.mcp_client import McpMarketClient, route_through_mcp
 from src.utils.logging import call_context, get_logger
 from src.utils.validation import ValidationError, clean_query
 
@@ -101,13 +102,15 @@ class MarketAgent:
         llm: LLMClient | None = None,
         market: MarketData | None = None,
         registry: ToolRegistry | None = None,
+        mcp_client: McpMarketClient | None = None,
     ):
         self._settings = settings or get_settings()
         self._llm = llm or LLMClient(self._settings)
         if registry is None:
-            registry = ToolRegistry(
-                build_market_tools(market or build_market_data(self._settings))
-            )
+            tools = build_market_tools(market or build_market_data(self._settings))
+            if mcp_client is not None:
+                tools = route_through_mcp(tools, mcp_client)
+            registry = ToolRegistry(tools)
         self._registry = registry
 
     def answer(

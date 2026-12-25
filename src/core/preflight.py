@@ -67,6 +67,17 @@ def run_checks(
             "(25 free calls a day, about 100 daily bars). Run: pip install -r requirements.txt",
         ))
 
+    if not settings.mcp.enabled:
+        checks.append(Check("mcp", OK, "off in config.yaml: market tools run directly"))
+    elif module_present("mcp"):
+        checks.append(Check("mcp", OK, "installed: market tools run through the MCP server"))
+    else:
+        checks.append(Check(
+            "mcp", WARNING,
+            "not installed in this Python: market tools run directly (the app still works). "
+            "Run: pip install -r requirements.txt",
+        ))
+
     secrets = settings.secrets
     checks.append(Check(
         "OPENAI_API_KEY",

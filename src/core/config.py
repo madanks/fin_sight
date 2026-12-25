@@ -93,6 +93,14 @@ class StorageSettings:
 
 
 @dataclass(frozen=True)
+class McpSettings:
+    enabled: bool  # the Market specialist reads prices through the MCP server
+    start_timeout_seconds: float  # waiting for the server process to start and say hello
+    call_timeout_seconds: float  # waiting for one tool call (a price lookup) to come back
+    retry_after_seconds: float  # after a failure, use the direct tools this long before retrying
+
+
+@dataclass(frozen=True)
 class ObservabilitySettings:
     enabled: bool  # trace questions in LangSmith (also needs LANGSMITH_API_KEY)
     project: str  # the LangSmith project the traces appear in
@@ -138,6 +146,7 @@ class Settings:
     observability: ObservabilitySettings = ObservabilitySettings(False, "finsight")
     pricing: dict[str, Price] = field(default_factory=dict)  # list prices, dollars per 1M tokens
     answer_cache: AnswerCacheSettings = AnswerCacheSettings(False, 24, 500)
+    mcp: McpSettings = McpSettings(False, 15.0, 30.0, 60.0)
 
 
 def _section(raw: dict[str, Any], key: str) -> dict[str, Any]:
@@ -158,6 +167,7 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
         router = raw.get("router") or {}
         storage = _section(raw, "storage")
         obs = raw.get("observability") or {}
+        mcp = raw.get("mcp") or {}
         cache = ((raw.get("cache") or {}).get("answers")) or {}
         pricing = {
             str(model): Price(float(p["input"]), float(p.get("output", 0)))
@@ -226,6 +236,12 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
                 ttl_hours=float(cache.get("ttl_hours", 24)),
                 max_entries=int(cache.get("max_entries", 500)),
             ),
+            mcp=McpSettings(
+                enabled=bool(mcp.get("enabled", False)),
+                start_timeout_seconds=float(mcp.get("start_timeout_seconds", 15)),
+                call_timeout_seconds=float(mcp.get("call_timeout_seconds", 30)),
+                retry_after_seconds=float(mcp.get("retry_after_seconds", 60)),
+            ),
         )
     except KeyError as exc:
         raise ConfigError(f"config.yaml is missing the key {exc}.") from exc
@@ -235,6 +251,9 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
         raise ConfigError(
             "router: need 0 <= min_confidence <= composite_confidence <= 1 and max_agents >= 1."
         )
+    m = settings.mcp
+    if min(m.start_timeout_seconds, m.call_timeout_seconds, m.retry_after_seconds) <= 0:
+        raise ConfigError("mcp: the timeouts and retry_after_seconds must be above zero.")
     if settings.rag.chunk_overlap >= settings.rag.chunk_size:
         raise ConfigError("rag.chunk_overlap must be smaller than rag.chunk_size.")
     return settings

@@ -14,6 +14,9 @@ At the start of each browser session the app also logs its start-up checks, one 
 `python scripts/trace_logs.py <session id>` shows whether the setup was healthy. The lines hold
 check names and fixed sentences only, never keys or paths.
 
+When the market tools run through the [MCP server](mcp.md), the server writes its own log,
+`.data/logs/mcp_server.log`, under the same ids; `python scripts/trace_logs.py <id>` merges the two.
+
 Every line carries two ids:
 
 - **Session id**: one per browser session, the same for every click and chat

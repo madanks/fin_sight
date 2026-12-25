@@ -64,6 +64,8 @@ two market tools. Its rules are enforced in code, not only in the prompt:
 `src/tools/market_tools.py` wraps `MarketData` as two tools for the Market
 specialist: `get_stock_quote(symbol)` and `get_price_history(symbol, period)`.
 
+- The model reaches these tools through an [MCP server](../mcp.md) when it is running, and
+  through the same functions in-process when it is not; the answer is the same either way.
 - All arithmetic (change, percent change, high, low) is done in Python; history
   is sent as a summary, never as hundreds of bars.
 - Every result carries `data_as_of`, the source name, any fallback `notice`, and

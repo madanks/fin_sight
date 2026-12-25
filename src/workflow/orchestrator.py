@@ -52,6 +52,7 @@ from src.rag.citations import check_citations, renumber_citations
 from src.rag.retriever import Retriever, Source
 from src.tools.goal_service import GoalService
 from src.tools.market_data import build_market_data
+from src.tools.mcp_client import McpMarketClient
 from src.tools.portfolio_service import PortfolioService
 from src.utils.logging import call_context, get_logger
 from src.workflow.router import Route, Router
@@ -555,6 +556,11 @@ def build_orchestrator(
     settings = settings or get_settings()
     llm = llm or LLMClient(settings)
     retriever = Retriever(settings, llm=llm)
+    # Prices go through the MCP server only on the real path. A market passed in (tests, or a
+    # caller that built its own) is used directly, so nothing starts a process behind its back.
+    mcp_client = McpMarketClient.from_settings(settings) if market is None else None
+    if mcp_client is not None:
+        mcp_client.warm_up()
     market = market or build_market_data(settings)
     portfolio = portfolio or build_portfolio_service(settings, market)
     goals = goals or build_goal_service(settings, portfolio.registry)
@@ -567,7 +573,9 @@ def build_orchestrator(
             "tax_education", "Tax Education",
             QAAgent(TAX_EDUCATION, settings, llm=llm, retriever=retriever),
         ),
-        "market": market_specialist(MarketAgent(settings, llm=llm, market=market)),
+        "market": market_specialist(
+            MarketAgent(settings, llm=llm, market=market, mcp_client=mcp_client)
+        ),
         "portfolio": portfolio_specialist(PortfolioAgent(portfolio, settings, llm=llm)),
         "goals": goals_specialist(GoalsAgent(goals, settings, llm=llm)),
     }

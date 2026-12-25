@@ -335,3 +335,29 @@ def test_api_key_never_appears_in_market_logs(caplog, tmp_path):
     assert "SUPERSECRETKEY" not in caplog.text
     assert "provider failed name=alpha_vantage" in caplog.text
     assert "error=RuntimeError" in caplog.text
+
+
+def test_trace_many_merges_the_apps_log_and_the_mcp_servers_log_by_time(tmp_path):
+    from src.utils.log_trace import trace_many
+
+    app = tmp_path / "finsight.log"
+    server = tmp_path / "mcp_server.log"
+    app.write_text(
+        "2026-12-24 10:00:00,100 | INFO    | s1 | c1 | src.app | first\n"
+        "2026-12-24 10:00:00,300 | INFO    | s1 | c1 | src.app | third\n"
+        "2026-12-24 10:00:00,350 | INFO    | s9 | c9 | src.app | someone else\n"
+        "2026-12-24 10:00:00,400 | ERROR   | s1 | c1 | src.app | fifth\nTraceback line\n",
+        encoding="utf-8",
+    )
+    server.write_text(
+        "2026-12-24 10:00:00,200 | INFO    | s1 | c1 | src.tools.mcp_server | second\n"
+        "2026-12-24 10:00:00,360 | INFO    | s9 | c9 | src.tools.mcp_server | not mine\n"
+        "2026-12-24 10:00:00,310 | INFO    | s1 | c1 | src.tools.mcp_server | fourth\n",
+        encoding="utf-8",
+    )
+    lines = list(trace_many("c1", [app, server]))
+    assert [x.split(" | ")[-1] for x in lines] == [
+        "first", "second", "third", "fourth", "fifth", "Traceback line"
+    ]
+    assert list(trace_many("s1", [app, server])) == lines  # a session id works the same way
+    assert list(trace_many("c1", [tmp_path / "missing.log", app]))  # a missing log is skipped

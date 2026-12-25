@@ -174,3 +174,6 @@ def _to_text(value: Any) -> str:
     if len(text) > MAX_RESULT_CHARS:
         text = text[:MAX_RESULT_CHARS] + " ...[truncated]"
     return text
+
+
+to_text = _to_text  # public name for other modules that must produce the same text

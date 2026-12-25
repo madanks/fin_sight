@@ -25,11 +25,11 @@ Two different checks, because they answer different questions:
 |---|---|---|
 | Question | Does the code do what it should? | Is the model's behaviour good enough? |
 | Model | Fake OpenAI, vector store and providers | The real model |
-| Cost / keys | Free, no keys, about 40 seconds for all 813 | A few cents and about two minutes for the 130 router questions; needs `OPENAI_API_KEY` |
+| Cost / keys | Free, no keys, about 40 seconds for all 846 | A few cents and about two minutes for the 130 router questions; needs `OPENAI_API_KEY` |
 | Result | Pass / fail | A score, with the misses listed |
 | Command | `pytest -q` | `python scripts/eval_router.py` |
 
-### Automated tests (813 passed in about 40 s on the latest run)
+### Automated tests (846 passed in about 40 s on the latest run)
 
 | Area | What is checked |
 |---|---|
@@ -57,8 +57,10 @@ Two different checks, because they answer different questions:
 | Goals tab | Calculator without a profile; the three headline figures (hand-checked); shortfall wording; passed dates flagged; add, update (via Edit) and remove make a card and save nothing until Approve; Reject changes nothing |
 | Tracing | Off without a key or when disabled; a failing SDK never breaks an answer and warns once; errors recorded by type only; spans nest; only counts and names recorded (never questions, history, names, goals, answers, tool arguments or messages); the scrub filter; the real SDK against a throwaway local server whose received bytes contain the tree and call id but no secrets |
 | Cost and saved answers | Tokens and cost add up per question across threads and never leak between questions; an unpriced model gives tokens only; failed calls are not counted; a repeat is served with no router or specialist call; level, risk and goals (not the name) split the cache; follow-ups, prices, portfolios, goals, declined, failed and ungrounded answers are never saved; the input guardrail still runs first; edits to articles, prompts or categories stop old answers matching; expiry, cap, thread safety and a broken file; the file holds no question or name |
+| MCP server and client | The server offers exactly the two market tools with the same descriptions and schemas; a call returns the same figures as the direct tool; the cache is shared; a tool failure arrives as a plain message and is not a fallback case; a crash shows no internals; the server logs under the client's ids and ignores anything that is not an id; no price or provider text in its logs; threads can call at once; a server that will not start, never says hello, dies mid-run or hangs falls back, waits out a quiet period and recovers; closing stops the thread; the Market agent uses the client it is given; the real app path is the only one that starts a server; settings and timeouts |
 | Start-up checks | A missing `yfinance` is a visible warning that names the consequence; a missing OpenAI key or no articles is an error; other warnings stay out of the page; no key, path or user value in a check or a log line; log levels; the script's exit code; the real app shows the banner and the Support info line |
 | Test isolation | A shared `conftest.py` blanks the LangSmith key and tracing switches for every test, so the suite never sends a trace to a real account (a real key in `.env` had made it do so) |
+| Log tracing | The app's log and the MCP server's log are merged by time under one call or session id; a missing log is skipped |
 | Support references | A copyable `session · call` line on errors; no internals shown |
 
 ### Router eval
@@ -144,6 +146,7 @@ regression suite.
 | Tracing | The real LangSmith SDK against a throwaway local server: two questions gave the whole tree with token counts, and the bytes sent held no question words, prices, key or answer text. **Not checked against a real LangSmith account**, so the dashboard has not been seen |
 | Response time | 3 runs per question: one specialist 3.9 s to 3.0 s (150 to 190 words to about 105), two specialists about 8 s to 6.1 s. The router takes about 1.5 s, each answer about 3 s (about 12 ms per output token), the combining call 3 to 5 s, retrieval about 0.5 s. First question after startup not measured |
 | Cost | Five questions twice: $0.0009 to $0.0019 each ($0.0061 in all); repeats of the three knowledge-base questions were saved (0 tokens, 0.0 s) while price and goal questions paid again ($0.0024 in all). A router on `gpt-4o-mini` scored 116/125 (rejected); `gpt-4.1-nano` is not available to the account |
+| MCP | A real server process with live Yahoo Finance data: a quote and a history matched the direct tool's fields, bad symbols gave the same message; two real questions (one price, one two-part) answered correctly through it, with the app and server log lines under one call id; with the server forced down both were answered through the direct tools and the log showed the fallback. A third-party MCP client has not been tried |
 | Logging | One question traced by call id and a whole session by session id; an unknown id exits with a clear message |
 
 ### Known gaps

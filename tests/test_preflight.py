@@ -27,7 +27,7 @@ def present(*names):
     return lambda name: name in names
 
 
-def run(env=None, modules=("yfinance",), prefix=None):
+def run(env=None, modules=("yfinance", "mcp"), prefix=None):
     return pf.run_checks(
         settings(env), module_present=present(*modules),
         prefix=prefix or PROJECT_ROOT / ".venv",
@@ -45,7 +45,7 @@ def test_a_complete_setup_has_no_problems():
 
 
 def test_a_missing_yfinance_is_a_visible_warning_that_names_the_consequence():
-    checks = run(modules=())
+    checks = run(modules=("mcp",))
     yf = by_name(checks)["yfinance"]
     assert yf.status == pf.WARNING
     assert "Alpha Vantage" in yf.detail and "25" in yf.detail and "requirements.txt" in yf.detail
@@ -67,10 +67,25 @@ def test_optional_keys_and_another_python_warn_but_are_not_shown_on_screen():
     assert pf.visible_problems(checks) == []
 
 
+def test_a_missing_mcp_package_is_a_warning_that_is_not_shown_on_screen():
+    checks = run(modules=("yfinance",))
+    assert by_name(checks)["mcp"].status == pf.WARNING and pf.visible_problems(checks) == []
+    assert "run directly" in by_name(checks)["mcp"].detail
+
+
+def test_mcp_turned_off_in_the_config_is_fine():
+    s = settings()
+    object.__setattr__(s.mcp, "enabled", False)
+    checks = pf.run_checks(s, module_present=present("yfinance"), prefix=PROJECT_ROOT / ".venv")
+    assert by_name(checks)["mcp"].status == pf.OK and pf.problems(checks) == []
+
+
 def test_no_articles_is_an_error(tmp_path, monkeypatch):
     s = settings()
     object.__setattr__(s.rag, "knowledge_dir", tmp_path)
-    checks = pf.run_checks(s, module_present=present("yfinance"), prefix=PROJECT_ROOT / ".venv")
+    checks = pf.run_checks(
+        s, module_present=present("yfinance", "mcp"), prefix=PROJECT_ROOT / ".venv"
+    )
     assert by_name(checks)["knowledge base"].status == pf.ERROR
 
 
@@ -88,7 +103,7 @@ def test_nothing_secret_or_personal_is_in_a_check_or_a_log_line(tmp_path, caplog
         assert secret not in text
     assert str(PROJECT_ROOT) not in text
     assert "preflight check=yfinance status=ok" in caplog.text
-    assert "preflight done problems=0 of 6" in caplog.text
+    assert "preflight done problems=0 of 7" in caplog.text
 
 
 def test_warnings_are_logged_at_warning_level_and_errors_at_error_level(caplog):
@@ -113,7 +128,7 @@ def test_the_script_exits_0_when_ready_and_1_on_an_error(monkeypatch, capsys):
     monkeypatch.setattr(script, "get_settings", lambda: settings())
     monkeypatch.setattr(
         script, "run_checks",
-        lambda s: pf.run_checks(s, module_present=present("yfinance"),
+        lambda s: pf.run_checks(s, module_present=present("yfinance", "mcp"),
                                 prefix=PROJECT_ROOT / ".venv"),
     )
     assert script.main() == 0 and "Ready to start the app." in capsys.readouterr().out
@@ -131,7 +146,7 @@ def test_a_missing_yfinance_does_not_fail_the_script(monkeypatch, capsys):
     assert "WARNING yfinance" in out and "Ready to start the app." in out
 
 
-@pytest.mark.parametrize("value", ["all 6 start-up checks passed", "yfinance warning"])
+@pytest.mark.parametrize("value", ["all 7 start-up checks passed", "yfinance warning"])
 def test_support_info_shows_the_start_up_summary(value):
     from streamlit.testing.v1 import AppTest
 

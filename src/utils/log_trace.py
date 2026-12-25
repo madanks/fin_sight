@@ -34,3 +34,23 @@ def trace(trace_id: str, log_file: Path) -> Iterator[str]:
                     keep = trace_id in (parts[2], parts[3])
                 if keep:
                     yield line
+
+
+def trace_many(trace_id: str, log_files: list[Path]) -> Iterator[str]:
+    """Like ``trace`` over several logs (the app's and the MCP server's), in time order.
+
+    Each record keeps its continuation lines; records are ordered by their timestamp text,
+    which sorts correctly because it is year-first. Ties keep file order.
+    """
+    records: list[tuple[str, int, list[str]]] = []
+    order = 0
+    for log_file in log_files:
+        for line in trace(trace_id, log_file):
+            if len(line.split(_SEPARATOR, 5)) == 6 or not records or records[-1][1] != order:
+                order += 1
+                records.append((line[:23], order, [line]))
+            else:
+                records[-1][2].append(line)
+        order += 1
+    for _, _, lines in sorted(records, key=lambda r: r[0]):
+        yield from lines

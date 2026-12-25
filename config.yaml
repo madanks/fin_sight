@@ -49,6 +49,17 @@ router:
   max_agents: 2
   history_turns: 4 # recent chat messages the router sees, so follow-ups route correctly
 
+mcp:
+  # The Market specialist reads prices and price history through a small MCP server (a
+  # separate process, src/tools/mcp_server.py) instead of calling the data code directly.
+  # If the server cannot start or does not answer, the same tools run in-process, so the app
+  # works either way. The server shares the same cache and the same 25-a-day Alpha Vantage
+  # budget as the app. Set enabled: false to always use the direct tools.
+  enabled: true
+  start_timeout_seconds: 15
+  call_timeout_seconds: 30
+  retry_after_seconds: 60 # after a failure, use the direct tools this long before trying again
+
 observability:
   # Trace each question in LangSmith (router, specialists, retrieval, tools, model calls).
   # Needs LANGSMITH_API_KEY in .env; without it tracing stays off. Only ids, counts, token
