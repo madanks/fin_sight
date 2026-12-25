@@ -54,7 +54,7 @@ overview, architecture, design decisions, setup and status.
 | [Workflow, router and guardrails](docs/workflow.md) | Orchestrator, Router, Guardrails and the safety review |
 | [Logging, tracing and observability](docs/observability.md) | Session and call ids, the trace tool, LangSmith tracing |
 | [Cost optimization](docs/cost.md) | Every approach, measured cost per question, what was rejected |
-| [Testing and evaluation](docs/evaluation.md) | 939 tests, the router eval, by-hand checks, known gaps |
+| [Testing and evaluation](docs/evaluation.md) | 986 tests, the router eval, by-hand checks, known gaps |
 
 ---
 
@@ -420,6 +420,7 @@ something that is not built yet.
 | 25 | Safety review: disclaimers on every screen, advice-refusal checks across all tabs | ✅ Done |
 | 26 | Observability: LangSmith tracing | ✅ Done |
 | 27 | News specialist (`NewsAgent`): recent headlines for a stock or ETF, dated, cited, with a plain-words "Why it matters" line, never cached | ✅ Done |
+| 28 | Q&A answer eval: 20 labelled questions scored on retrieval, citation, terms and faithfulness (20/20) | ✅ Done |
 
 ---
 

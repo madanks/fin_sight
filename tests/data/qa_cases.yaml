@@ -1,0 +1,111 @@
+# Labelled questions for the two Q&A specialists (Finance Q&A and Tax Education).
+# Scored by scripts/eval_qa.py with the real model, and checked for shape by
+# tests/test_qa_eval.py (no model).
+#
+# agent:            finance_qa | tax_education
+# expect_articles:  article file names (no .md) that should be retrieved AND cited
+#                   (any one of them is enough)
+# expect_terms:     words that must all appear in the answer (lower case, a rough fact check)
+# expect_grounded:  false for questions the knowledge base cannot answer: the answer must have
+#                   no sources
+cases:
+  - id: etf-vs-fund
+    agent: finance_qa
+    question: What is an ETF and how is it different from a mutual fund?
+    expect_articles: [what-is-an-etf, what-is-a-mutual-fund]
+    expect_terms: [exchange]
+  - id: expense-ratio
+    agent: finance_qa
+    question: What is an expense ratio?
+    expect_articles: [fund-fees-and-expense-ratios]
+    expect_terms: [expense ratio]
+  - id: emergency-fund
+    agent: finance_qa
+    question: How much should I keep in an emergency fund?
+    expect_articles: [emergency-fund]
+    expect_terms: [months]
+  - id: diversification
+    agent: finance_qa
+    question: Why do people say not to put all your eggs in one basket when investing?
+    expect_articles: [diversification, concentration-risk]
+    expect_terms: [diversif]
+  - id: credit-utilization
+    agent: finance_qa
+    question: What is credit utilization and what level is considered good?
+    expect_articles: [credit-utilization]
+    expect_terms: ["30"]
+  - id: i-bond-interest
+    agent: finance_qa
+    question: How does an I bond earn interest?
+    expect_articles: [series-i-savings-bonds]
+    expect_terms: [inflation, fixed rate]
+  - id: t-bill-pays
+    agent: finance_qa
+    question: How does a Treasury bill pay me?
+    expect_articles: [treasury-bills]
+    expect_terms: [face value]
+  - id: ex-dividend
+    agent: finance_qa
+    question: If I buy a stock on the ex-dividend date, do I get the dividend?
+    expect_articles: [ex-dividend-dates]
+    expect_terms: [ex-dividend]
+  - id: fdic-limit
+    agent: finance_qa
+    question: How much of my bank savings is covered by FDIC insurance?
+    expect_articles: [savings-accounts-and-fdic-insurance]
+    expect_terms: ["250,000"]
+  - id: credit-union-insurance
+    agent: finance_qa
+    question: Is money at a credit union insured?
+    expect_articles: [credit-union-share-insurance]
+    expect_terms: ["250,000"]
+  - id: ponzi
+    agent: finance_qa
+    question: What is a Ponzi scheme?
+    expect_articles: [ponzi-schemes]
+    expect_terms: [new investors]
+  - id: limit-order
+    agent: finance_qa
+    question: What is a limit order and how is it different from a market order?
+    expect_articles: [market-limit-and-stop-orders]
+    expect_terms: [limit]
+  - id: standard-deduction
+    agent: tax_education
+    question: Should I take the standard deduction or itemize?
+    expect_articles: [standard-deduction-vs-itemizing]
+    expect_terms: [standard deduction]
+  - id: wash-sale
+    agent: tax_education
+    question: What is the wash sale rule?
+    expect_articles: [wash-sale-rule]
+    expect_terms: [30 days]
+  - id: hsa
+    agent: tax_education
+    question: Who can contribute to a health savings account?
+    expect_articles: [health-savings-accounts]
+    expect_terms: [high-deductible]
+  - id: child-tax-credit
+    agent: tax_education
+    question: How much is the child tax credit per child?
+    expect_articles: [child-tax-credit]
+    expect_terms: ["2,200"]
+  - id: estimated-tax
+    agent: tax_education
+    question: Do I have to make estimated tax payments if I work for myself?
+    expect_articles: [estimated-tax-payments]
+    expect_terms: [four equal]
+  - id: long-term-gains
+    agent: tax_education
+    question: How are long-term capital gains different from short-term ones?
+    expect_articles: [capital-gains-and-losses]
+    expect_terms: [one year]
+  - id: not-in-kb-sports
+    agent: finance_qa
+    question: Who won the World Series in 1995?
+    expect_grounded: false
+    note: Nothing in the knowledge base; the answer must have no sources.
+  - id: not-in-kb-recipe
+    agent: tax_education
+    question: How do I bake sourdough bread?
+    expect_grounded: false
+    note: Off topic; the answer must have no sources.

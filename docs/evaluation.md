@@ -25,11 +25,11 @@ Two different checks, because they answer different questions:
 |---|---|---|
 | Question | Does the code do what it should? | Is the model's behaviour good enough? |
 | Model | Fake OpenAI, vector store and providers | The real model |
-| Cost / keys | Free, no keys, about 40 seconds for all 939 | A few cents and about two minutes for the 149 router questions; needs `OPENAI_API_KEY` |
+| Cost / keys | Free, no keys, about 40 seconds for all 986 | A few cents: about two minutes for the 149 router questions, about three for the 20 Q&A questions; needs `OPENAI_API_KEY` |
 | Result | Pass / fail | A score, with the misses listed |
 | Command | `pytest -q` | `python scripts/eval_router.py` |
 
-### Automated tests (939 passed in about 40 s on the latest run)
+### Automated tests (986 passed in about 40 s on the latest run)
 
 | Area | What is checked |
 |---|---|
@@ -128,6 +128,47 @@ Things to know when reading the score:
   they appear.
 - `tests/test_router_cases.py` checks the file's shape and the scoring logic with a fake router.
 
+### Q&A answer eval
+
+`tests/data/qa_cases.yaml` holds 20 labelled questions for the two Q&A specialists: 12 for
+Finance Q&A, 6 for Tax Education and 2 the knowledge base cannot answer. Each answerable case
+lists the article(s) that should be retrieved and cited, and a few words the answer must contain
+(a rough fact check, such as "250,000" for the FDIC limit). `scripts/eval_qa.py` runs the real
+specialists and scores four checks per case:
+
+| Check | Passes when |
+|---|---|
+| Retrieved | one of the expected articles is among the passages the specialist was shown |
+| Cited | the answer cites one of the expected articles |
+| Terms | every expected word appears in the answer |
+| Faithful | a judge model counts no claim in the answer that the shown passages do not support |
+
+A case passes when all four hold. The two out-of-scope questions pass when the answer carries no
+sources. Results (per case, with the answer text and the judge's reason) are saved to
+[`docs/eval/qa_results.json`](eval/qa_results.json).
+
+```bash
+python scripts/eval_qa.py                  # misses, per-check scores, pass rate; saves results
+python scripts/eval_qa.py -v               # every case
+```
+
+It needs the real model and index (20 questions, about three minutes, a few cents) and logs
+under session id `eval-qa`. Run it with `LANGSMITH_API_KEY="" LANGCHAIN_API_KEY=""` to send no
+traces. No-model tests (`tests/test_qa_eval.py`) check that every label names a real article
+and that each expected word is in those articles, and that the scoring catches each failure.
+
+**Latest run (2026-12-25, `gpt-4.1-mini`): 20/20.** Retrieved 18/18, cited 18/18, terms 18/18,
+faithful 20/20. The first run scored 19/20: the one miss was a label, not an answer. The
+estimated-tax answer was correct but the expected word "installment" was too narrow, so it was
+changed to "four equal" (the article's wording) and the set re-run. A control check confirmed the
+judge can fail: a made-up "$500,000" FDIC answer was flagged with 2 unsupported claims, and the
+judge also nitpicked one correct answer, so it leans strict.
+
+What this does not show: the judge is the same model family as the specialists, so it can share
+their blind spots; the set is small and the questions are plain ones with a clear article, not
+adversarial or multi-article questions; and the word check is crude. A score near 100% on 20
+easy cases is a smoke test, not proof of quality.
+
 ### Checks run by hand against real services
 
 Run once against the real model and providers while building. They are evidence, not a
@@ -172,8 +213,8 @@ retrieval gap below.
 
 ### Not evaluated yet
 
-- Answer quality and citation accuracy of the Q&A specialists on a labelled set (spot-checked
-  only; the length check used a rough keyword checklist).
+- Answer quality of the Q&A specialists beyond the 20-question set above: harder, multi-article
+  and follow-up questions are spot-checked only; the length check used a rough keyword checklist.
 - The Market agent on a labelled set (spot-checked, not scored).
 - Combining two specialists' answers: about 30 live runs of 3 questions, no labelled set, so how
   often the merged text is faithful and complete is not measured. Two faults it exposed are

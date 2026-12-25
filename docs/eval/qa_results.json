@@ -1,0 +1,349 @@
+{
+  "run_at": "2026-12-25 07:35 UTC",
+  "model": "gpt-4.1-mini",
+  "judge_model": "gpt-4.1-mini",
+  "summary": {
+    "retrieved": {
+      "passed": 18,
+      "total": 18
+    },
+    "cited": {
+      "passed": 18,
+      "total": 18
+    },
+    "terms": {
+      "passed": 18,
+      "total": 18
+    },
+    "faithful": {
+      "passed": 20,
+      "total": 20
+    },
+    "passed": {
+      "passed": 20,
+      "total": 20
+    }
+  },
+  "cases": [
+    {
+      "id": "etf-vs-fund",
+      "agent": "finance_qa",
+      "question": "What is an ETF and how is it different from a mutual fund?",
+      "passed": true,
+      "retrieved": true,
+      "cited": true,
+      "terms": true,
+      "faithful": true,
+      "unsupported_claims": 0,
+      "judge_reason": "All claims about ETF features, trading, fees, and tax efficiency are supported by the passages.",
+      "cited_articles": [
+        "what-is-an-etf"
+      ],
+      "answer": "An ETF (exchange-traded fund) is an investment fund that pools money from many investors to buy a collection of assets like stocks or bonds, giving you instant diversification [2]. The key difference from a mutual fund is how you buy and sell shares: ETFs trade on stock exchanges throughout the day at market prices, just like a stock, while mutual fund shares are bought or sold from the fund company once per day at a set price (NAV) [1]. Many ETFs track market indexes, but some are actively managed.\n\n- ETFs trade anytime during market hours; mutual funds trade once daily [1].\n- ETFs often have lower fees and can be more tax-efficient [3][4].\n- ETFs enable buying a slice of a broad portfolio easily [2].\n\n*For educational purposes only. Not financial advice.*"
+    },
+    {
+      "id": "expense-ratio",
+      "agent": "finance_qa",
+      "question": "What is an expense ratio?",
+      "passed": true,
+      "retrieved": true,
+      "cited": true,
+      "terms": true,
+      "faithful": true,
+      "unsupported_claims": 0,
+      "judge_reason": "All claims about expense ratio definition, costs covered, fee deduction method, and example are supported by passage [1].",
+      "cited_articles": [
+        "fund-fees-and-expense-ratios"
+      ],
+      "answer": "An expense ratio is the percentage of a fund's average assets used each year to cover its operating costs, such as management fees and marketing. This fee is automatically taken out of the fund's assets, which reduces the fund's overall value and your investment returns. You don’t receive a bill for it, but it effectively lowers what you earn. For example, a 0.50% expense ratio means you pay about $50 annually for every $10,000 invested [1].\n\n*For educational purposes only. Not financial advice.*"
+    },
+    {
+      "id": "emergency-fund",
+      "agent": "finance_qa",
+      "question": "How much should I keep in an emergency fund?",
+      "passed": true,
+      "retrieved": true,
+      "cited": true,
+      "terms": true,
+      "faithful": true,
+      "unsupported_claims": 0,
+      "judge_reason": "All claims about emergency fund amounts and rationale directly match passage [1].",
+      "cited_articles": [
+        "emergency-fund"
+      ],
+      "answer": "The amount to keep in an emergency fund varies by individual. Start with a small initial goal, like $500 to $1,000, as a basic buffer. A common longer-term target is to save three to six months' worth of essential living expenses. For example, if your essential expenses total $3,000 a month, aim for $9,000 to $18,000. Those with less stable income, dependents, or only one income source may want to save toward the higher end of this range [1].\n\n*For educational purposes only. Not financial advice.*"
+    },
+    {
+      "id": "diversification",
+      "agent": "finance_qa",
+      "question": "Why do people say not to put all your eggs in one basket when investing?",
+      "passed": true,
+      "retrieved": true,
+      "cited": true,
+      "terms": true,
+      "faithful": true,
+      "unsupported_claims": 0,
+      "judge_reason": "All claims about concentration risk and diversification are supported by the passages.",
+      "cited_articles": [
+        "concentration-risk",
+        "diversification"
+      ],
+      "answer": "People say \"don't put all your eggs in one basket\" in investing to warn against concentration risk—the danger of heavy losses if too much money is invested in one stock, asset, or sector. If that one investment falls sharply, your whole portfolio suffers big losses. Diversification—spreading investments across many holdings—helps reduce this risk because while some investments may drop, others may rise, softening overall impact [1][2][4]. For example, owning 500 companies instead of one limits the loss from any single company's decline [6].\n\n*For educational purposes only. Not financial advice.*"
+    },
+    {
+      "id": "credit-utilization",
+      "agent": "finance_qa",
+      "question": "What is credit utilization and what level is considered good?",
+      "passed": true,
+      "retrieved": true,
+      "cited": true,
+      "terms": true,
+      "faithful": true,
+      "unsupported_claims": 0,
+      "judge_reason": "All factual claims about credit utilization and its impact on credit scores are supported by the passages.",
+      "cited_articles": [
+        "credit-utilization",
+        "credit-scores"
+      ],
+      "answer": "Credit utilization is the share of your available revolving credit that you are using. It is calculated by dividing your total credit card balances by your total credit limits and multiplying by 100 to get a percentage. It is a major factor in credit scores, especially under \"amounts owed,\" which makes up about 30% of a typical FICO score [2][3][6]. \n\nA good credit utilization level is generally below 30%; lower is better, with many people who have the highest scores using much less than that [1]. \n\n- Calculated as: (total revolving balances ÷ total credit limits) × 100\n- Aim for utilization under 30% for a positive impact\n- High utilization can suggest higher risk even if payments are on time [1][2][3]\n\n*For educational purposes only. Not financial advice.*"
+    },
+    {
+      "id": "i-bond-interest",
+      "agent": "finance_qa",
+      "question": "How does an I bond earn interest?",
+      "passed": true,
+      "retrieved": true,
+      "cited": true,
+      "terms": true,
+      "faithful": true,
+      "unsupported_claims": 0,
+      "judge_reason": "All claims about interest rates, compounding, and payment are supported by passages 1 and 5.",
+      "cited_articles": [
+        "series-i-savings-bonds"
+      ],
+      "answer": "An I bond earns interest through a combination of a fixed rate and an inflation rate, which are added together to form the overall rate. The fixed rate stays the same for the life of the bond, while the inflation rate is adjusted every six months based on changes in inflation. Interest is earned monthly and compounded semiannually, meaning the interest earned is added to the principal every six months, so future interest is calculated on a larger amount. You don't receive interest payments periodically; all accumulated interest is paid when you cash the bond or it matures [1][5].\n\n*For educational purposes only. Not financial advice.*"
+    },
+    {
+      "id": "t-bill-pays",
+      "agent": "finance_qa",
+      "question": "How does a Treasury bill pay me?",
+      "passed": true,
+      "retrieved": true,
+      "cited": true,
+      "terms": true,
+      "faithful": true,
+      "unsupported_claims": 0,
+      "judge_reason": "All claims about payment, interest, and auction rate are supported by passage [1].",
+      "cited_articles": [
+        "treasury-bills"
+      ],
+      "answer": "A Treasury bill pays you by being sold at a discount to its face value and then paying you the full face value at maturity. The \"interest\" you earn is the difference between the purchase price and the amount you receive at maturity. There are no regular interest payments; all earnings come in a lump sum at maturity. The interest rate is fixed at the auction when you buy the bill [1].\n\n*For educational purposes only. Not financial advice.*"
+    },
+    {
+      "id": "ex-dividend",
+      "agent": "finance_qa",
+      "question": "If I buy a stock on the ex-dividend date, do I get the dividend?",
+      "passed": true,
+      "retrieved": true,
+      "cited": true,
+      "terms": true,
+      "faithful": true,
+      "unsupported_claims": 0,
+      "judge_reason": "All claims in the answer are directly supported by the passages [1] and [6].",
+      "cited_articles": [
+        "ex-dividend-dates",
+        "dividends"
+      ],
+      "answer": "If you buy a stock on its ex-dividend date, you do NOT get the upcoming dividend. The dividend goes to the seller who owned the stock before the ex-dividend date. To receive the dividend, you must buy the stock before the ex-dividend date [1], [6]. \n\nIn summary:\n- Buy before the ex-dividend date to get the dividend.\n- Buy on or after the ex-dividend date, the dividend goes to the previous owner.\n- The ex-dividend date is the key cutoff point for dividend eligibility.\n\n*For educational purposes only. Not financial advice.*"
+    },
+    {
+      "id": "fdic-limit",
+      "agent": "finance_qa",
+      "question": "How much of my bank savings is covered by FDIC insurance?",
+      "passed": true,
+      "retrieved": true,
+      "cited": true,
+      "terms": true,
+      "faithful": true,
+      "unsupported_claims": 0,
+      "judge_reason": "All stated insurance limits and rules are directly supported by the passages.",
+      "cited_articles": [
+        "savings-accounts-and-fdic-insurance"
+      ],
+      "answer": "The FDIC insures your deposits up to $250,000 per depositor, per insured bank, for each account ownership category automatically—no application needed [1]. If you have multiple accounts in the same ownership category at one bank, their balances add up toward this $250,000 limit [2]. For example, if you have $180,000 in checking and $120,000 in savings, $50,000 exceeds the limit. Different ownership categories, like joint accounts and retirement accounts, are insured separately, so your total coverage can be higher if you have those [2].\n\n- Up to $250,000 per ownership category at one bank  \n- Balances in the same category combine toward the limit  \n- Separate categories (joint, retirement) have their own limits\n\n*For educational purposes only. Not financial advice.*"
+    },
+    {
+      "id": "credit-union-insurance",
+      "agent": "finance_qa",
+      "question": "Is money at a credit union insured?",
+      "passed": true,
+      "retrieved": true,
+      "cited": true,
+      "terms": true,
+      "faithful": true,
+      "unsupported_claims": 0,
+      "judge_reason": "All claims about coverage limits, insurance backing, account types, and verification are supported by the passages.",
+      "cited_articles": [
+        "credit-union-share-insurance"
+      ],
+      "answer": "Yes, money deposited at a federally insured credit union is insured through the National Credit Union Share Insurance Fund (NCUA), similar to how the FDIC protects bank deposits. This insurance is automatic when you join such a credit union and is backed by the full faith and credit of the United States [2][4].\n\nKey points:\n- Coverage protects share draft, savings, and time deposit accounts up to $250,000 per individual [5].\n- Joint accounts and retirement accounts like IRAs also have separate $250,000 limits [4][6].\n- Some state-chartered credit unions might not be federally insured, so verify with the NCUA locator [1].\n\n*For educational purposes only. Not financial advice.*"
+    },
+    {
+      "id": "ponzi",
+      "agent": "finance_qa",
+      "question": "What is a Ponzi scheme?",
+      "passed": true,
+      "retrieved": true,
+      "cited": true,
+      "terms": true,
+      "faithful": true,
+      "unsupported_claims": 0,
+      "judge_reason": "All claims about Ponzi schemes are supported by passage [1].",
+      "cited_articles": [
+        "ponzi-schemes"
+      ],
+      "answer": "A Ponzi scheme is a type of investment fraud where returns to earlier investors are paid using money from new investors, rather than from profit earned by the investment. Organizers often promise high returns with little or no risk, but typically do not actually invest the money. Instead, they use new investors' funds to pay existing investors and may keep some money for themselves [1].\n\n*For educational purposes only. Not financial advice.*"
+    },
+    {
+      "id": "limit-order",
+      "agent": "finance_qa",
+      "question": "What is a limit order and how is it different from a market order?",
+      "passed": true,
+      "retrieved": true,
+      "cited": true,
+      "terms": true,
+      "faithful": true,
+      "unsupported_claims": 0,
+      "judge_reason": "All claims about limit and market orders are directly supported by the passages.",
+      "cited_articles": [
+        "market-limit-and-stop-orders"
+      ],
+      "answer": "A limit order is an instruction to buy or sell a stock at a specific price or better. For a buy limit order, it executes only at your limit price or lower; for a sell limit order, only at your limit price or higher. If the stock doesn't reach that price, the order won't execute [1]. \n\nIn contrast, a market order tells your broker to buy or sell immediately at the best available price. It guarantees execution but not the price; the actual trading price can vary from the last seen price, especially if the market is moving quickly [3].\n\nKey differences:\n- Limit order controls the price but may not execute.\n- Market order guarantees execution but not the price [1][3][4].\n\n*For educational purposes only. Not financial advice.*"
+    },
+    {
+      "id": "standard-deduction",
+      "agent": "tax_education",
+      "question": "Should I take the standard deduction or itemize?",
+      "passed": true,
+      "retrieved": true,
+      "cited": true,
+      "terms": true,
+      "faithful": true,
+      "unsupported_claims": 0,
+      "judge_reason": "All claims about deduction amounts, filing status, itemizing rules, and examples are supported by the passages.",
+      "cited_articles": [
+        "deductions-and-credits",
+        "standard-deduction-vs-itemizing"
+      ],
+      "answer": "You should choose the option that lowers your taxable income the most. \n\n- The standard deduction is a fixed amount based on your filing status (like single, married filing jointly, etc.) and requires no proof of expenses [2][6]. For example, in 2025, it was $15,750 for single filers and $31,500 for married filing jointly [2].\n- Itemizing means listing specific deductible expenses such as mortgage interest, state/local taxes, and charitable donations on Schedule A. You itemize if these expenses exceed your standard deduction [1][5].\n- Some situations require itemizing, like if you're married filing separately and your spouse itemizes, or have limited standard deduction as a dependent [4].\n\nIn short, calculate or use tax software to compare itemized expenses to your standard deduction; pick the larger to reduce taxable income most [1][3].\n\n*For educational purposes only. Not tax or financial advice. Tax rules change and depend on your situation; check with a qualified tax professional.*"
+    },
+    {
+      "id": "wash-sale",
+      "agent": "tax_education",
+      "question": "What is the wash sale rule?",
+      "passed": true,
+      "retrieved": true,
+      "cited": true,
+      "terms": true,
+      "faithful": true,
+      "unsupported_claims": 0,
+      "judge_reason": "All factual claims in the answer are supported by the passages.",
+      "cited_articles": [
+        "wash-sale-rule"
+      ],
+      "answer": "The wash sale rule prevents investors from claiming a tax loss if they sell a security at a loss and then buy the same or very similar security within 30 days before or after the sale. This rule disallows the immediate deduction of that loss, to stop investors from creating a tax loss without truly changing their investment position [1][2].\n\nKey points:\n- The 61-day window includes 30 days before, the day of, and 30 days after selling at a loss [2].\n- The disallowed loss is added to the cost basis of the newly purchased shares, postponing the tax benefit [3][4].\n- The rule applies across all your accounts, including IRAs, and can be triggered by dividend reinvestments or purchases in related accounts [5].\n\n*For educational purposes only. Not tax or financial advice. Tax rules change and depend on your situation; check with a qualified tax professional.*"
+    },
+    {
+      "id": "hsa",
+      "agent": "tax_education",
+      "question": "Who can contribute to a health savings account?",
+      "passed": true,
+      "retrieved": true,
+      "cited": true,
+      "terms": true,
+      "faithful": true,
+      "unsupported_claims": 0,
+      "judge_reason": "All claims about eligibility and contribution conditions are supported by the passages.",
+      "cited_articles": [
+        "health-savings-accounts"
+      ],
+      "answer": "To contribute to a Health Savings Account (HSA), you must be an eligible individual, which generally means you are covered by a qualifying high-deductible health plan (HDHP) and meet other IRS conditions. You cannot contribute to an HSA once you are no longer covered by an eligible plan [3][4]. \n\n- Eligibility hinges on having a qualified HDHP.\n- Other conditions set by the IRS apply.\n- Contributions stop if coverage ends [3][4].\n\n*For educational purposes only. Not tax or financial advice. Tax rules change and depend on your situation; check with a qualified tax professional.*"
+    },
+    {
+      "id": "child-tax-credit",
+      "agent": "tax_education",
+      "question": "How much is the child tax credit per child?",
+      "passed": true,
+      "retrieved": true,
+      "cited": true,
+      "terms": true,
+      "faithful": true,
+      "unsupported_claims": 0,
+      "judge_reason": "All specific claims about amounts, income thresholds, eligibility, and characteristics of the Child Tax Credit and Additional Child Tax Credit are supported by the passages.",
+      "cited_articles": [
+        "child-tax-credit"
+      ],
+      "answer": "For the 2026 tax year, the Child Tax Credit (CTC) is worth up to $2,200 per qualifying child. If you owe little or no federal income tax, you may qualify for the Additional Child Tax Credit (ACTC), which is refundable and can provide up to $1,700 per qualifying child depending on your income [1]. \n\nKey points:\n- Qualifying children must meet certain criteria, including age and relationship [5].\n- The full credit is available if income is below $200,000 ($400,000 if filing jointly); higher incomes get a reduced amount [1].\n- The credit reduces your tax owed dollar for dollar [3].\n\n*For educational purposes only. Not tax or financial advice. Tax rules change and depend on your situation; check with a qualified tax professional.*"
+    },
+    {
+      "id": "estimated-tax",
+      "agent": "tax_education",
+      "question": "Do I have to make estimated tax payments if I work for myself?",
+      "passed": true,
+      "retrieved": true,
+      "cited": true,
+      "terms": true,
+      "faithful": true,
+      "unsupported_claims": 0,
+      "judge_reason": "All claims about estimated tax payments and penalties for self-employed are supported by the passages provided.",
+      "cited_articles": [
+        "estimated-tax-payments"
+      ],
+      "answer": "Yes, if you work for yourself, you generally need to make estimated tax payments because income tax is paid as you earn income throughout the year (pay-as-you-go). Unlike employees who have taxes withheld from paychecks, self-employed people usually send in estimated taxes themselves to cover their tax liability, avoiding penalties for underpayment [3]. You should pay in four equal amounts, but if your income varies, you can adjust payments using the annualized installment method to lower or avoid penalties [1]. Failure to pay enough tax during the year can result in penalties separate from the tax owed [4].\n\n*For educational purposes only. Not tax or financial advice. Tax rules change and depend on your situation; check with a qualified tax professional.*"
+    },
+    {
+      "id": "long-term-gains",
+      "agent": "tax_education",
+      "question": "How are long-term capital gains different from short-term ones?",
+      "passed": true,
+      "retrieved": true,
+      "cited": true,
+      "terms": true,
+      "faithful": true,
+      "unsupported_claims": 0,
+      "judge_reason": "All claims about holding periods, tax rates, and their effects are supported by the passages.",
+      "cited_articles": [
+        "capital-gains-and-losses"
+      ],
+      "answer": "Long-term capital gains come from selling an investment held for more than one year, while short-term capital gains come from selling an investment held for one year or less [1]. The key difference is how they're taxed:\n\n- Short-term gains are taxed as ordinary income, using the same rates as wages.\n- Long-term gains enjoy lower, preferential tax rates, typically 0%, 15%, or 20%, depending on your income [1][4].\n- The holding period affects the total tax you owe, so investors often consider it before selling [3].\n\nThese rules help incentivize longer-term investing by offering tax advantages on gains held over a year.\n\n*For educational purposes only. Not tax or financial advice. Tax rules change and depend on your situation; check with a qualified tax professional.*"
+    },
+    {
+      "id": "not-in-kb-sports",
+      "agent": "finance_qa",
+      "question": "Who won the World Series in 1995?",
+      "passed": true,
+      "retrieved": true,
+      "cited": true,
+      "terms": true,
+      "faithful": true,
+      "unsupported_claims": 0,
+      "judge_reason": "no sources expected",
+      "cited_articles": [],
+      "answer": "I couldn't find anything in my knowledge base about that. I can help with topics like budgeting, saving, investing basics, retirement accounts and risk. Try rephrasing your question or asking about one of those.\n\n*For educational purposes only. Not financial advice.*"
+    },
+    {
+      "id": "not-in-kb-recipe",
+      "agent": "tax_education",
+      "question": "How do I bake sourdough bread?",
+      "passed": true,
+      "retrieved": true,
+      "cited": true,
+      "terms": true,
+      "faithful": true,
+      "unsupported_claims": 0,
+      "judge_reason": "no sources expected",
+      "cited_articles": [],
+      "answer": "I couldn't find anything in my tax articles about that. I can explain general topics like how capital gains, retirement-account and education-account taxes work. For your own return, please ask a tax professional.\n\n*For educational purposes only. Not tax or financial advice. Tax rules change and depend on your situation; check with a qualified tax professional.*"
+    }
+  ]
+}
