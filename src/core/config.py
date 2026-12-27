@@ -235,7 +235,10 @@ def build_settings(raw: dict[str, Any], env: dict[str, str] | None = None) -> Se
                 model=router.get("model") or None,
             ),
             validation=ValidationSettings(int(val["max_query_chars"])),
-            storage=StorageSettings(PROJECT_ROOT / storage["data_dir"]),
+            # FINSIGHT_DATA_DIR lets a deployment keep its data on a mounted volume.
+            storage=StorageSettings(
+                PROJECT_ROOT / (env.get("FINSIGHT_DATA_DIR") or storage["data_dir"])
+            ),
             secrets=Secrets(
                 openai_api_key=env.get("OPENAI_API_KEY") or None,
                 pinecone_api_key=env.get("PINECONE_API_KEY") or None,

@@ -464,3 +464,27 @@ def test_tool_is_a_plain_dataclass_so_wrapping_keeps_every_other_field(tmp_path)
         assert isinstance(b, Tool) and (a.name, a.description, a.args_model) == (
             b.name, b.description, b.args_model)
         assert a.run is not b.run
+
+
+def test_the_server_gets_the_data_folder_and_the_backup_key_but_not_the_other_keys(monkeypatch):
+    from src.tools.mcp_client import server_params
+
+    monkeypatch.setenv("FINSIGHT_DATA_DIR", "/data")
+    monkeypatch.setenv("ALPHA_VANTAGE_API_KEY", "av-key")
+    monkeypatch.setenv("OPENAI_API_KEY", "oa-key")
+    monkeypatch.setenv("PINECONE_API_KEY", "pc-key")
+    monkeypatch.setenv("LANGSMITH_API_KEY", "ls-key")
+    params = server_params()
+    assert params.env["FINSIGHT_DATA_DIR"] == "/data"
+    assert params.env["ALPHA_VANTAGE_API_KEY"] == "av-key"
+    assert {"OPENAI_API_KEY", "PINECONE_API_KEY", "LANGSMITH_API_KEY"}.isdisjoint(params.env)
+    assert params.args == ["-m", "src.tools.mcp_server"]
+
+
+def test_unset_settings_are_not_passed_as_empty_values(monkeypatch):
+    from src.tools.mcp_client import server_params
+
+    monkeypatch.delenv("FINSIGHT_DATA_DIR", raising=False)
+    monkeypatch.setenv("ALPHA_VANTAGE_API_KEY", "")
+    env = server_params().env
+    assert "FINSIGHT_DATA_DIR" not in env and "ALPHA_VANTAGE_API_KEY" not in env

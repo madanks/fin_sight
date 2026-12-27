@@ -55,16 +55,33 @@ class McpToolFailure(Exception):
     """The server ran the tool and it said no (unknown symbol, no data). Not a fallback case."""
 
 
+# The only settings the server needs from the app's environment. The MCP SDK gives a child
+# process just a small safe set of variables, so without these a deployment that keeps its
+# settings in the environment (no .env file) would give the server a different data folder
+# (its own price cache and call counter) and no Alpha Vantage key. The OpenAI and Pinecone keys
+# are deliberately not passed: the price tools do not use them.
+SERVER_ENV_NAMES = ("FINSIGHT_DATA_DIR", "ALPHA_VANTAGE_API_KEY")
+
+
+def server_params() -> Any:
+    """How to start the server: this Python, from the project folder, with its few settings."""
+    from mcp import StdioServerParameters
+    from mcp.client.stdio import get_default_environment
+
+    env = get_default_environment()
+    env.update({n: os.environ[n] for n in SERVER_ENV_NAMES if os.environ.get(n)})
+    return StdioServerParameters(
+        command=sys.executable, args=["-m", "src.tools.mcp_server"], cwd=PROJECT_ROOT, env=env
+    )
+
+
 @asynccontextmanager
 async def stdio_session() -> AsyncIterator[Any]:
     """Start the server as a child process and say hello. Closing this stops the process."""
-    from mcp import ClientSession, StdioServerParameters
+    from mcp import ClientSession
     from mcp.client.stdio import stdio_client
 
-    # The server loads its own .env, so no key is passed through here.
-    params = StdioServerParameters(
-        command=sys.executable, args=["-m", "src.tools.mcp_server"], cwd=PROJECT_ROOT
-    )
+    params = server_params()
     # The server logs to its own file, so keep its stderr out of the app's terminal.
     with open(os.devnull, "w") as errlog:
         async with stdio_client(params, errlog=errlog) as (read, write):

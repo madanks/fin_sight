@@ -55,3 +55,14 @@ def test_overlap_must_be_smaller_than_chunk(raw):
     bad["rag"]["chunk_overlap"] = bad["rag"]["chunk_size"]
     with pytest.raises(ConfigError, match="overlap"):
         build_settings(bad, env={})
+
+
+def test_the_data_dir_comes_from_the_config_unless_the_environment_overrides_it(raw):
+    from src.core.config import PROJECT_ROOT
+
+    assert build_settings(raw, env={}).storage.data_dir == PROJECT_ROOT / ".data"
+    over = build_settings(raw, env={"FINSIGHT_DATA_DIR": "/data"})
+    assert str(over.storage.data_dir) == "/data"  # an absolute path replaces the project path
+    assert build_settings(raw, env={"FINSIGHT_DATA_DIR": ""}).storage.data_dir == (
+        PROJECT_ROOT / ".data"
+    )

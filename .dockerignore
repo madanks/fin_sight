@@ -1,0 +1,23 @@
+# Keep keys, local data and developer files out of the image.
+.env
+.env.*
+!.env.example
+.data/
+.cache/
+.venv/
+.git/
+.gitignore
+.claude/
+.agents/
+.vscode/
+.pytest_cache/
+.ruff_cache/
+.coverage
+__pycache__/
+*.pyc
+tests/
+docs/
+README.md
+requirements-dev.txt
+pytest.ini
+ruff.toml

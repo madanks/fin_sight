@@ -113,6 +113,10 @@ because it reads the project's `.env` itself. Try: "Ask FinSight what an ETF is"
 FinSight knowledge base for how capital gains are taxed", "Use FinSight to get the price of
 VTI". Set `mcp.assistant_tools: false` to offer only the two market tools.
 
+### Settings the server inherits
+
+The app starts the server with a small environment: the SDK's safe defaults plus `FINSIGHT_DATA_DIR` and `ALPHA_VANTAGE_API_KEY` when they are set (`server_params()` in `src/tools/mcp_client.py`). That keeps the server's price cache and Alpha Vantage call counter in the app's data folder, and gives the backup provider its key, when the settings come from the environment (as in a container) and not from a `.env` file. The OpenAI and Pinecone keys are not passed.
+
 ### Settings (`config.yaml`)
 
 ```yaml

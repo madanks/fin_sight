@@ -45,6 +45,7 @@ overview, architecture, design decisions, setup and status.
 | Page | What it covers |
 |---|---|
 | [AI Assistant tab](docs/tabs/assistant.md) | The chat: starter questions, labels, sources, data notes, history, errors |
+| [Deploying on AWS](docs/deploy.md) | The container, settings, volume, AWS options and safety points |
 | [MCP server](docs/mcp.md) | One MCP server for the market tools (used by the app) and the assistant, `ask_finsight` and `search_knowledge_base` (for Claude Desktop), with the client, the fallback and how to connect |
 | [Markets tab](docs/tabs/markets.md) | Quote card and chart, the Market specialist and its tools |
 | [News specialist](docs/news.md) | Recent headlines for a stock or ETF: cleaning and screening, citations, a plain-words "Why it matters" line, privacy |
@@ -54,7 +55,7 @@ overview, architecture, design decisions, setup and status.
 | [Workflow, router and guardrails](docs/workflow.md) | Orchestrator, Router, Guardrails and the safety review |
 | [Logging, tracing and observability](docs/observability.md) | Session and call ids, the trace tool, LangSmith tracing |
 | [Cost optimization](docs/cost.md) | Every approach, measured cost per question, what was rejected |
-| [Testing and evaluation](docs/evaluation.md) | 998 tests, the router eval, by-hand checks, known gaps |
+| [Testing and evaluation](docs/evaluation.md) | 1001 tests, the router eval, by-hand checks, known gaps |
 
 ---
 

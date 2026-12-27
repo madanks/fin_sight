@@ -25,11 +25,11 @@ Two different checks, because they answer different questions:
 |---|---|---|
 | Question | Does the code do what it should? | Is the model's behaviour good enough? |
 | Model | Fake OpenAI, vector store and providers | The real model |
-| Cost / keys | Free, no keys, about 40 seconds for all 998 | A few cents: about two minutes for the 149 router questions, about three for the 20 Q&A questions; needs `OPENAI_API_KEY` |
+| Cost / keys | Free, no keys, about 40 seconds for all 1001 | A few cents: about two minutes for the 149 router questions, about three for the 20 Q&A questions; needs `OPENAI_API_KEY` |
 | Result | Pass / fail | A score, with the misses listed |
 | Command | `pytest -q` | `python scripts/eval_router.py` |
 
-### Automated tests (998 passed in about 40 s on the latest run)
+### Automated tests (1001 passed in about 40 s on the latest run)
 
 | Area | What is checked |
 |---|---|
